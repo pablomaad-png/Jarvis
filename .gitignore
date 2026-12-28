@@ -1,0 +1,43 @@
+# Secrets et réglages personnels
+.env
+.env.*
+*.key
+*.pem
+.cle_telephone
+config.ini
+
+# Mémoire, historique et données créées par Jarvis
+*.log
+journal.txt
+memoire.md
+profil.md
+lecons.md
+idees.md
+progression.json
+routines.json
+revisions.json
+vinted.json
+.notes_vues
+.memoire_obsidian
+.autorisations_demandees*
+.place_orbe.json
+.jarvis.lock
+*.npy
+sauvegardes/
+
+# Modèles et sons (lourds, à télécharger)
+voix_locales/
+modeles_voix/
+echantillons_voix/
+*.onnx
+*.onnx.json
+*.wav
+*.mp3
+
+# Application compilée, macOS, Python
+Jarvis.app/
+.DS_Store
+__pycache__/
+*.pyc
+venv/
+.venv/

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="theme-color" content="#030a16">
+<link rel="apple-touch-icon" href="icone.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="katex/katex.min.css">
+<script src="katex/katex.min.js"></script>
+<title>Jarvis</title>
+<style>
+  :root { --c: 95, 216, 255; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #030a16; color: #e8f6ff; overflow: hidden;
+               font-family: -apple-system, "SF Pro Display", sans-serif; -webkit-user-select: none; user-select: none; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .5;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72.75' viewBox='0 0 42 72.75'%3E%3Cpath d='M21 0 L42 12.12 L42 36.37 L21 48.5 L0 36.37 L0 12.12 Z M21 48.5 L21 72.75' fill='none' stroke='rgba(95,216,255,0.07)' stroke-width='1'/%3E%3C/svg%3E"); }
+  header { position: fixed; top: 0; left: 0; right: 0; padding: calc(env(safe-area-inset-top) + 8px) 18px 6px;
+           display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: .3em;
+           color: rgba(var(--c), .9); z-index: 5; background: linear-gradient(#030a16 60%, transparent); }
+  header b { color: #fff; letter-spacing: .5em; font-size: 13px; text-shadow: 0 0 10px rgb(var(--c)); }
+  header .etat i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: #4fe3a1;
+                   box-shadow: 0 0 8px #4fe3a1; vertical-align: 1px; }
+  header .etat.non i { background: #ff8a7a; box-shadow: 0 0 8px #ff8a7a; }
+  #orbe { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 40px); width: 220px; height: 220px;
+          transform: translateX(-50%); transition: all .6s cubic-bezier(.2, .8, .2, 1); z-index: 1; }
+  body.discussion #orbe { width: 110px; height: 110px; top: calc(env(safe-area-inset-top) + 34px); }
+  #etat-texte { position: fixed; top: calc(env(safe-area-inset-top) + 266px); left: 0; right: 0; text-align: center;
+                font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: rgba(var(--c), .85); transition: all .6s; }
+  body.discussion #etat-texte { top: calc(env(safe-area-inset-top) + 144px); }
+  #fil { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 300px);
+         bottom: calc(env(safe-area-inset-bottom) + 130px); overflow-y: auto; padding: 0 14px 20px; transition: top .6s;
+         -webkit-overflow-scrolling: touch; -webkit-user-select: text; user-select: text;
+         -webkit-mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 20px), transparent); }
+  body.discussion #fil { top: calc(env(safe-area-inset-top) + 168px); }
+  .bulle { max-width: 86%; margin: 10px 0; padding: 10px 14px; font-size: 16px; line-height: 1.4; border-radius: 4px;
+           clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+           animation: arrive .4s cubic-bezier(.2, .8, .2, 1) both; }
+  .bulle.toi { margin-left: auto; background: rgba(var(--c), .2); color: #fff; }
+  .bulle.jarvis { background: rgba(10, 28, 52, .9); border-left: 2px solid rgb(var(--c)); }
+  .bulle img { display: block; max-width: 100%; border-radius: 2px; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+  .carte { margin: 10px 0; padding: 16px 16px 18px; background: linear-gradient(160deg, rgba(9, 25, 48, .95), rgba(3, 9, 20, .96));
+           --rgb: 95, 216, 255; --accent: rgb(var(--rgb)); border: 1px solid rgba(var(--rgb), .35);
+           clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+           box-shadow: inset 0 0 30px rgba(var(--rgb), .1); animation: arrive .5s cubic-bezier(.2, .8, .2, 1) both; }
+  .carte .tete { font-size: 10px; letter-spacing: .26em; text-transform: uppercase; color: rgba(var(--rgb), .9); margin-bottom: 8px; }
+  .carte h2 { margin: 0 0 10px; font-size: 18px; color: #fff; text-shadow: 0 0 10px rgba(var(--rgb), .5); }
+  .carte p { margin: 8px 0; font-size: 15px; line-height: 1.45; color: #d6ecfa; }
+  .chiffres { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .chiffre { flex: 1; min-width: 90px; padding: 10px; background: rgba(var(--rgb), .1); border: 1px solid rgba(var(--rgb), .25); }
+  .chiffre b { display: block; font-size: 26px; color: var(--accent); text-shadow: 0 0 14px rgba(var(--rgb), .6); }
+  .chiffre span { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #a9cbe0; }
+  .carte ol, .carte ul { margin: 8px 0; padding-left: 22px; font-size: 15px; line-height: 1.5; color: #e2f2fc; }
+  .carte li.fait { color: #7f98a8; text-decoration: line-through; }
+  .carte table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+  .carte th { text-align: left; color: #8fdcff; border-bottom: 1px solid rgba(120, 210, 255, .4); padding: 5px; }
+  .carte td { padding: 5px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+  .carte .formule { margin: 8px 0; overflow-x: auto; color: #fff; }
+  .carte img.schema { display: block; max-width: 100%; margin: 8px auto; }
+  .barres { display: flex; align-items: flex-end; gap: 8px; height: 120px; margin: 10px 0 4px; }
+  .barres div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%;
+                font-size: 10px; color: #b9d8ea; }
+  .barres i { display: block; width: 100%; background: linear-gradient(#7fe8ff, #2f9bff); box-shadow: 0 0 10px rgba(90, 210, 255, .6);
+              animation: pousse .8s cubic-bezier(.2, .9, .3, 1.1) both; transform-origin: bottom; }
+  @keyframes pousse { from { transform: scaleY(0); } }
+  .choix, .bouton { display: block; width: 100%; margin: 8px 0; padding: 12px 14px; text-align: left; font-size: 15px; color: #fff;
+                    background: rgba(var(--rgb), .1); border: 1px solid rgba(var(--rgb), .4); border-radius: 3px; }
+  .choix:active, .bouton:active { background: rgba(var(--rgb), .35); }
+  .choix.juste { border-color: #6fe0b0; background: rgba(60, 220, 150, .2); }
+  .choix.faux { border-color: rgba(255, 140, 140, .6); background: rgba(255, 110, 110, .15); }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(env(safe-area-inset-bottom) + 14px);
+           display: flex; align-items: center; justify-content: space-between; gap: 14px; z-index: 5;
+           background: linear-gradient(transparent, #030a16 35%); }
+  .rond { width: 52px; height: 52px; border-radius: 50%; border: 1px solid rgba(var(--c), .5); background: rgba(var(--c), .08);
+          color: #bff3ff; font-size: 22px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .rond:active { background: rgba(var(--c), .3); }
+  #micro { width: 86px; height: 86px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; position: relative;
+           background: radial-gradient(circle, rgba(var(--c), .35), rgba(var(--c), .08) 70%); box-shadow: 0 0 30px rgba(var(--c), .35); }
+  #micro.enregistre { background: radial-gradient(circle, rgba(255, 120, 120, .6), rgba(255, 90, 90, .15) 70%);
+                      box-shadow: 0 0 40px rgba(255, 110, 110, .6); border-color: #ff9d9d; }
+  #micro::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; border: 1px dashed rgba(var(--c), .5);
+                  animation: tourne 8s linear infinite; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  #saisie { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 118px); display: none; z-index: 6; }
+  #saisie.ouverte { display: flex; gap: 8px; }
+  #saisie input { flex: 1; font-size: 16px; padding: 12px 14px; border-radius: 3px; border: 1px solid rgba(var(--c), .5);
+                  background: rgba(4, 16, 32, .95); color: #fff; outline: none; -webkit-user-select: text; user-select: text; }
+  #saisie button { font-size: 15px; padding: 0 16px; border-radius: 3px; border: 1px solid rgba(var(--c), .6);
+                   background: rgba(var(--c), .3); color: #fff; }
+  #cle-manquante { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
+                   padding: 30px; z-index: 20; background: #030a16; font-size: 17px; line-height: 1.5; }
+  #cle-manquante.visible { display: flex; }
+  #photo-entree { display: none; }
+  #appairage { display: flex; gap: 8px; justify-content: center; margin-top: 18px; }
+  #appairage input { width: 150px; font-size: 26px; letter-spacing: 6px; text-align: center; padding: 10px; border-radius: 3px;
+                     border: 1px solid rgba(var(--c), .6); background: rgba(4, 16, 32, .95); color: #fff; outline: none;
+                     -webkit-user-select: text; user-select: text; }
+  #appairage button { font-size: 18px; padding: 0 18px; border-radius: 3px; border: 1px solid rgba(var(--c), .6);
+                      background: rgba(var(--c), .3); color: #fff; }
+  #code-message { margin-top: 12px; font-size: 15px; color: #ffb4b4; min-height: 20px; }
+</style>
+</head>
+<body>
+<header><b>J·A·R·V·I·S</b><span class="etat" id="connexion"><i></i>Mac en ligne</span></header>
+<canvas id="orbe"></canvas>
+<div id="etat-texte">Appuie et parle</div>
+<div id="fil"></div>
+<div id="saisie"><input id="texte" placeholder="Écris à Jarvis…" enterkeyhint="send"><button id="envoyer">OK</button></div>
+<footer>
+  <button class="rond" id="clavier" aria-label="Écrire">⌨︎</button>
+  <button class="rond" id="micro">Parler</button>
+  <button class="rond" id="photo" aria-label="Photo">📷</button>
+</footer>
+<input type="file" id="photo-entree" accept="image/*" capture="environment">
+<div id="cle-manquante"><div>Pour relier ton iPhone, dis à Jarvis sur ton Mac :<br><b>« connecte mon téléphone »</b><br>
+  puis tape ici le code à 6 chiffres qu'il affiche :
+  <div id="appairage"><input id="code" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+  <button id="valider-code">OK</button></div><div id="code-message"></div></div></div>
+<audio id="lecteur" playsinline></audio>
+<script>
+// --- La clé (donnée une fois par le QR code, puis gardée sur l'iPhone) ---
+const h = new URLSearchParams(location.hash.slice(1));
+// Sur iPhone, l'icône de l'écran d'accueil n'a pas la mémoire de Safari : on garde la clé dans l'adresse
+// (et dans le manifeste), pour que « Sur l'écran d'accueil » l'emporte avec elle.
+if (h.get("cle")) localStorage.setItem("cle", h.get("cle"));
+const CLE = localStorage.getItem("cle");
+if (CLE){
+  if (!h.get("cle")) history.replaceState(null, "", location.pathname + "#cle=" + encodeURIComponent(CLE));
+  document.querySelector('link[rel="manifest"]').href = "manifest.json?cle=" + encodeURIComponent(CLE);
+} else document.getElementById("cle-manquante").classList.add("visible");
+document.getElementById("valider-code").onclick = async () => {
+  const message = document.getElementById("code-message");
+  try {
+    const r = await fetch("/appairer", { method: "POST", headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({ code: document.getElementById("code").value }) });
+    const d = await r.json();
+    if (d.cle){ localStorage.setItem("cle", d.cle); location.replace(location.pathname + "#cle=" + encodeURIComponent(d.cle)); location.reload(); }
+    else message.textContent = d.erreur || "Ça n'a pas marché.";
+  } catch (x) { message.textContent = "Je ne joins pas le Mac : Tailscale est bien allumé sur les deux ?"; }
+};
+document.getElementById("code").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("valider-code").click(); });
+
+const fil = document.getElementById("fil"), etatTexte = document.getElementById("etat-texte");
+const lecteur = document.getElementById("lecteur");
+let etat = "veille", niveau = 0;
+
+async function appeler(chemin, corps, genre){
+  const r = await fetch(chemin, { method: "POST", headers: { "X-Jarvis-Cle": CLE || "", "Content-Type": genre || "application/json" },
+                                  body: corps });
+  if (r.status === 403){ document.getElementById("cle-manquante").classList.add("visible"); throw new Error("clé"); }
+  return r.json();
+}
+function dire(etiquette, e){ etat = e || etat; etatTexte.textContent = etiquette; }
+function bulle(qui, contenu){
+  document.body.classList.add("discussion");
+  const b = document.createElement("div"); b.className = "bulle " + qui;
+  if (contenu instanceof Node) b.appendChild(contenu); else b.textContent = contenu;
+  fil.appendChild(b); fil.scrollTop = fil.scrollHeight; return b;
+}
+function remplir(el, texte){
+  String(texte ?? "").split(/\$([^$]+)\$/).forEach((m, i) => {
+    if (i % 2 === 0){ el.appendChild(document.createTextNode(m)); return; }
+    const s = document.createElement("span");
+    try { katex.render(m, s, { throwOnError: false }); } catch (e) { s.textContent = m; }
+    el.appendChild(s);
+  });
+}
+const COULEURS = { bleu: "95, 216, 255", violet: "181, 140, 255", vert: "79, 227, 161", or: "255, 207, 90",
+                   rose: "255, 126, 182", rouge: "255, 110, 110", orange: "255, 162, 76", cyan: "80, 240, 225" };
+function carte(t){
+  const c = document.createElement("div"); c.className = "carte";
+  c.style.setProperty("--rgb", COULEURS[t.couleur] || COULEURS.bleu);
+  if (t.etiquette){ const e = document.createElement("div"); e.className = "tete"; e.textContent = "● " + t.etiquette; c.appendChild(e); }
+  if (t.titre){ const h2 = document.createElement("h2"); remplir(h2, (t.icone ? t.icone + " " : "") + t.titre); c.appendChild(h2); }
+  let rangee = null;
+  for (const b of (t.blocs || [])){
+    if (b.chiffre !== undefined){
+      if (!rangee){ rangee = document.createElement("div"); rangee.className = "chiffres"; c.appendChild(rangee); }
+      const d = document.createElement("div"); d.className = "chiffre";
+      const g = document.createElement("b"); g.textContent = b.chiffre; const s = document.createElement("span"); s.textContent = b.legende || "";
+      d.append(g, s); rangee.appendChild(d); continue;
+    }
+    rangee = null; let e = null;
+    if (b.texte !== undefined){ e = document.createElement("p"); remplir(e, b.texte); }
+    else if (b.formule !== undefined){ e = document.createElement("div"); e.className = "formule";
+      try { katex.render(String(b.formule), e, { throwOnError: false, displayMode: true }); } catch (x) { e.textContent = b.formule; } }
+    else if (Array.isArray(b.etapes) || Array.isArray(b.liste)){
+      e = document.createElement(b.etapes ? "ol" : "ul");
+      for (const x of (b.etapes || b.liste)){ const li = document.createElement("li"); remplir(li, typeof x === "object" ? x.texte : x);
+        if (x && x.fait) li.className = "fait"; e.appendChild(li); }
+    } else if (Array.isArray(b.tableau)){
+      e = document.createElement("table");
+      b.tableau.forEach((ligne, i) => { const tr = document.createElement("tr");
+        for (const v of (Array.isArray(ligne) ? ligne : [ligne])){ const td = document.createElement(i ? "td" : "th"); remplir(td, v); tr.appendChild(td); }
+        e.appendChild(tr); });
+    } else if (b.barres){
+      const vals = (b.barres.valeurs || []).map(Number), max = Math.max(...vals, 1);
+      e = document.createElement("div"); e.className = "barres";
+      (b.barres.etiquettes || []).forEach((n, i) => { const d = document.createElement("div");
+        d.innerHTML = `<span>${(vals[i] ?? "").toString().replace(".", ",")}</span>`;
+        const barre = document.createElement("i"); barre.style.height = (vals[i] / max * 85) + "%"; barre.style.animationDelay = i * .08 + "s";
+        const l = document.createElement("span"); l.textContent = n; d.append(barre, l); e.appendChild(d); });
+    } else if (b.jauge){ e = document.createElement("p");
+      e.textContent = `${b.jauge.legende || ""} : ${b.jauge.valeur} / ${b.jauge.max}`; }
+    else if (b.qcm){
+      e = document.createElement("div"); const q = document.createElement("p"); remplir(q, b.qcm.question || ""); e.appendChild(q);
+      (b.qcm.choix || []).forEach((ch, i) => { const bt = document.createElement("button"); bt.className = "choix";
+        const lettre = "ABCDEF"[i]; remplir(bt, `${lettre}. ${ch}`);
+        if (b.qcm.bonne !== undefined) bt.classList.add(i === b.qcm.bonne ? "juste" : (i === b.qcm.donnee ? "faux" : ""));
+        else bt.onclick = () => envoyerTexte(`Je réponds ${lettre} : ${ch}`);
+        e.appendChild(bt); });
+    } else if (typeof b.copier === "string"){
+      e = document.createElement("div");
+      const t = document.createElement("p"); t.style.whiteSpace = "pre-wrap"; t.style.webkitUserSelect = "text"; t.textContent = b.copier;
+      const bt = document.createElement("button"); bt.className = "bouton"; bt.textContent = "📋 Copier pour Vinted";
+      bt.onclick = async () => { try { await navigator.clipboard.writeText(b.copier); bt.textContent = "✓ Copié, colle-le dans Vinted"; }
+                                 catch (x) { bt.textContent = "Garde le doigt sur le texte pour le copier"; } };
+      e.append(t, bt);
+    } else if (Array.isArray(b.boutons)){
+      e = document.createElement("div");
+      for (const n of b.boutons){ const bt = document.createElement("button"); bt.className = "bouton"; bt.textContent = n;
+        bt.onclick = () => envoyerTexte(String(n)); e.appendChild(bt); }
+    } else if (Array.isArray(b.meteo)){
+      e = document.createElement("p"); e.textContent = b.meteo.map(j => `${j.jour || j.heure || ""} ${j.icone || ""} ${j.max ?? j.temperature ?? ""}°`).join("  ·  ");
+    } else if (Array.isArray(b.frise)){
+      e = document.createElement("ul"); for (const x of b.frise){ const li = document.createElement("li");
+        li.textContent = [x.heure, x.titre, x.detail].filter(Boolean).join(" · "); e.appendChild(li); }
+    } else if (typeof b.svg === "string" && b.svg.trim().startsWith("<svg")){
+      e = document.createElement("img"); e.className = "schema";
+      e.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(b.svg)));
+    }
+    if (e) c.appendChild(e);
+  }
+  return c;
+}
+
+// --- La réponse : on l'affiche, on la joue ---
+function recevoir(r){
+  if (r.question) bulle("toi", r.question);
+  if (r.reponse) bulle("jarvis", r.reponse);
+  for (const t of (r.cartes || [])){ fil.appendChild(carte(t)); fil.scrollTop = fil.scrollHeight; }
+  if (!r.question && !r.reponse){ dire("Je n'ai rien entendu", "veille"); return; }
+  if (r.audio){
+    lecteur.src = "data:audio/mpeg;base64," + r.audio;
+    dire("", "parle"); lecteur.play().catch(() => parlerSurIphone(r.reponse));
+  } else parlerSurIphone(r.reponse);
+}
+function parlerSurIphone(texte){
+  if (!texte || !window.speechSynthesis){ dire("Appuie et parle", "veille"); return; }
+  const u = new SpeechSynthesisUtterance(texte.replace(/\$[^$]*\$/g, "")); u.lang = "fr-FR";
+  u.onend = () => dire("Appuie et parle", "veille"); dire("", "parle"); speechSynthesis.speak(u);
+}
+lecteur.onended = () => dire("Appuie et parle", "veille");
+async function envoyerTexte(texte, photo){
+  dire("Je réfléchis", "reflexion");
+  try { recevoir(await appeler("/ecrire", JSON.stringify({ texte, photo }))); }
+  catch (e) { if (e.message !== "clé") { dire("Le Mac ne répond pas", "veille"); connexion(false); } }
+}
+
+// --- Parler : on garde le doigt sur le bouton (ou un appui pour commencer, un autre pour finir) ---
+let enregistreur = null, morceaux = [], flux = null, analyse = null, debutAppui = 0;
+const micro = document.getElementById("micro");
+function deverrouillerSon(){ lecteur.muted = true; lecteur.play().catch(() => {}); lecteur.pause(); lecteur.muted = false; }
+async function commencer(){
+  if (enregistreur) return;
+  deverrouillerSon();
+  try { flux = flux || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { dire("Autorise le micro", "veille"); return; }
+  const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
+  enregistreur = new MediaRecorder(flux, { mimeType: type }); morceaux = [];
+  enregistreur.ondataavailable = e => e.data.size && morceaux.push(e.data);
+  enregistreur.onstop = async () => {
+    const son = new Blob(morceaux, { type }); enregistreur = null; micro.classList.remove("enregistre");
+    if (son.size < 2500){ dire("Appuie et parle", "veille"); return; }
+    dire("Je réfléchis", "reflexion");
+    try { recevoir(await appeler("/parler", son, type)); connexion(true); }
+    catch (e) { if (e.message !== "clé") { dire("Le Mac ne répond pas", "veille"); connexion(false); } }
+  };
+  enregistreur.start(); micro.classList.add("enregistre"); dire("Je t'écoute", "ecoute");
+  if (!analyse){  // le niveau du micro fait vibrer l'orbe
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), src = ctx.createMediaStreamSource(flux);
+    analyse = ctx.createAnalyser(); analyse.fftSize = 512; src.connect(analyse);
+  }
+}
+function finir(){ if (enregistreur && enregistreur.state === "recording") enregistreur.stop(); }
+micro.addEventListener("touchstart", e => { e.preventDefault(); debutAppui = Date.now();
+  if (enregistreur) finir(); else { if (lecteur && !lecteur.paused) lecteur.pause(); speechSynthesis.cancel(); commencer(); } });
+micro.addEventListener("touchend", e => { e.preventDefault(); if (Date.now() - debutAppui > 450) finir(); });  // appui long : on lâche pour envoyer
+micro.addEventListener("mousedown", () => enregistreur ? finir() : commencer());
+
+// --- Écrire, photographier ---
+const saisie = document.getElementById("saisie"), champ = document.getElementById("texte");
+document.getElementById("clavier").onclick = () => { saisie.classList.toggle("ouverte"); if (saisie.classList.contains("ouverte")) champ.focus(); };
+function valider(){ const t = champ.value.trim(); if (!t) return; champ.value = ""; saisie.classList.remove("ouverte"); champ.blur(); deverrouillerSon(); envoyerTexte(t); }
+document.getElementById("envoyer").onclick = valider;
+champ.addEventListener("keydown", e => { if (e.key === "Enter") valider(); });
+const entreePhoto = document.getElementById("photo-entree");
+document.getElementById("photo").onclick = () => { deverrouillerSon(); entreePhoto.click(); };
+entreePhoto.onchange = () => {
+  const f = entreePhoto.files[0]; if (!f) return; entreePhoto.value = "";
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {  // on réduit la photo (1280 px) : plus rapide à envoyer, assez nette pour Claude
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = img.width * k; c.height = img.height * k; c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const donnees = c.toDataURL("image/jpeg", .85); URL.revokeObjectURL(url);
+    const apercu = new Image(); apercu.src = donnees; bulle("toi", apercu);
+    const question = champ.value.trim(); champ.value = "";
+    envoyerTexte(question || "", donnees.split(",")[1]);
+  };
+  img.src = url;
+};
+
+// --- Le Mac est-il là ? ---
+const indic = document.getElementById("connexion");
+function connexion(ok){ indic.classList.toggle("non", !ok); indic.lastChild.textContent = ok ? "Mac en ligne" : "Mac injoignable"; }
+async function verifier(){ try { const r = await appeler("/bonjour", "{}"); connexion(true);
+  if (r.prenom && !fil.children.length) dire(`Salut ${r.prenom} · appuie et parle`); } catch (e) { connexion(false); } }
+verifier(); setInterval(verifier, 30000);
+
+// --- L'orbe réseau, en petit ---
+const toile = document.getElementById("orbe"), ctx = toile.getContext("2d");
+const N = 220, noeuds = [], liens = [], dore = Math.PI * (3 - Math.sqrt(5));
+for (let i = 0; i < N; i++){ const y = 1 - i / (N - 1) * 2, r = Math.sqrt(1 - y * y), a = dore * i;
+  noeuds.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, p: Math.random() * 6.3, v: .6 + Math.random() * 1.4 }); }
+noeuds.forEach((n, i) => noeuds.map((m, j) => [j, (n.x - m.x) ** 2 + (n.y - m.y) ** 2 + (n.z - m.z) ** 2])
+  .filter(([j]) => j > i).sort((a, b) => a[1] - b[1]).slice(0, 3).forEach(([j, d]) => d < .12 && liens.push([i, j])));
+const COUL = { veille: [95, 216, 255], ecoute: [95, 216, 255], reflexion: [170, 130, 255], parle: [120, 235, 255] };
+let coul = [95, 216, 255];
+function image(t){
+  t /= 1000;
+  const dpr = devicePixelRatio || 1, W = toile.clientWidth * dpr, H = toile.clientHeight * dpr;
+  if (toile.width !== W){ toile.width = W; toile.height = H; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  let cible = 0;
+  if (etat === "ecoute" && analyse){ const d = new Uint8Array(analyse.fftSize); analyse.getByteTimeDomainData(d);
+    let s = 0; for (const v of d) s += ((v - 128) / 128) ** 2; cible = Math.min(1, Math.sqrt(s / d.length) * 6); }
+  else if (etat === "parle") cible = .35 + .3 * Math.abs(Math.sin(t * 7)) * Math.abs(Math.sin(t * 3.1));
+  niveau += (cible - niveau) * .3;
+  const c = COUL[etat] || COUL.veille; coul = coul.map((v, i) => v + (c[i] - v) * .06);
+  const rgb = coul.map(Math.round).join(","), cx = W / 2, cy = H / 2, R = W * .36 * (1 + .08 * niveau);
+  const vite = etat === "reflexion" ? 1.2 : .25, ay = t * vite, ax = .4, cyR = Math.cos(ay), syR = Math.sin(ay);
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (.8 + .5 * niveau));
+  g.addColorStop(0, `rgba(${rgb},${.35 + .4 * niveau})`); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const n of noeuds){ const k = 1 + niveau * .3 * Math.sin(t * n.v * 4 + n.p);
+    const x = n.x * k, y = n.y * k, z = n.z * k, x1 = x * cyR + z * syR, z1 = -x * syR + z * cyR;
+    const y1 = y * Math.cos(ax) - z1 * Math.sin(ax), z2 = y * Math.sin(ax) + z1 * Math.cos(ax);
+    n.px = cx + x1 * R; n.py = cy + y1 * R; n.pz = z2; }
+  ctx.globalCompositeOperation = "lighter"; ctx.lineWidth = dpr * .6;
+  ctx.strokeStyle = `rgba(${rgb},${.22 + .3 * niveau})`; ctx.beginPath();
+  for (const [i, j] of liens){ ctx.moveTo(noeuds[i].px, noeuds[i].py); ctx.lineTo(noeuds[j].px, noeuds[j].py); } ctx.stroke();
+  for (const n of noeuds){ ctx.globalAlpha = .3 + .7 * (n.pz + 1) / 2; ctx.fillStyle = `rgb(${rgb})`;
+    ctx.beginPath(); ctx.arc(n.px, n.py, dpr * (1 + niveau) * (.7 + .5 * (n.pz + 1)), 0, 6.3); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  requestAnimationFrame(image);
+}
+requestAnimationFrame(image);
+</script>
+</body>
+</html>

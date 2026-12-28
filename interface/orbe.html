@@ -1,0 +1,1792 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<link rel="stylesheet" href="katex/katex.min.css">
+<script src="katex/katex.min.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+               font-family: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif; }
+  /* L'orbe : un bloc de 600 × 680 qui se déplace et rapetisse selon la place libre */
+  #orbe { position: absolute; left: 0; top: 0; width: 600px; height: 680px;
+          transition: transform .8s cubic-bezier(.2, .8, .2, 1); }
+  #orbe canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #sous-titres { position: absolute; left: 0; right: 0; bottom: 30px; text-align: center; transition: opacity .5s ease; opacity: 0; }
+  #toi { display: inline-block; max-width: 470px; padding: 6px 13px; border-radius: 13px;
+         background: rgba(6, 14, 28, .6); -webkit-backdrop-filter: blur(8px);
+         color: rgba(185, 220, 240, .92); font-size: 14px; line-height: 1.35; }
+  .vide { display: none !important; }
+  #etat { position: absolute; top: 22px; left: 0; right: 0; text-align: center; font-size: 11px; letter-spacing: .32em;
+          color: rgba(140, 220, 255, .8); text-transform: uppercase; transition: opacity .4s ease; opacity: 0; }
+  #oeil { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 2;
+          padding: 5px 13px; border-radius: 13px; background: rgba(6, 26, 30, .78); border: 1px solid rgba(120, 240, 190, .45);
+          font-size: 12px; color: #a8f5d2; letter-spacing: .06em; box-shadow: 0 0 14px rgba(90, 230, 170, .35);
+          opacity: 0; transition: opacity .4s ease; }
+  #oeil.actif { opacity: 1; }
+
+  /* Les zones où Jarvis peut poser des cartes, partout sur l'écran */
+  .zone { position: absolute; display: flex; flex-direction: column; gap: 14px; }
+  .zone-droite { right: 24px; top: 50%; transform: translateY(-50%); align-items: flex-end; }
+  .zone-gauche { left: 24px; top: 50%; transform: translateY(-50%); align-items: flex-start; }
+  .zone-bas { bottom: 24px; left: 50%; transform: translateX(-50%); width: min(920px, 62vw); }
+  .zone-haut { top: 16px; left: 50%; transform: translateX(-50%); width: min(760px, 56vw); }
+  .zone-droite > .carte { width: 560px; } .zone-gauche > .carte { width: 440px; }
+  .zone > .carte.coin { width: 340px; }
+  .carte[data-place^="haut-"] { order: 0; } .carte[data-place="droite"], .carte[data-place="gauche"] { order: 1; }
+  .carte[data-place^="bas-"] { order: 2; }
+  .zone:empty { display: none; }
+  /* Le tableau de Jarvis, à côté de la sphère */
+  .carte { position: relative; width: 100%; overflow: hidden;
+             box-sizing: border-box; padding: 24px 28px 26px; border-radius: 22px;
+             background: linear-gradient(160deg, rgba(10, 24, 46, .9), rgba(4, 10, 22, .92));
+             --rgb: 95, 216, 255; --accent: rgb(var(--rgb));
+             border: 1px solid rgba(var(--rgb), .38);
+             box-shadow: 0 0 42px rgba(var(--rgb), .22), inset 0 0 34px rgba(var(--rgb), .07);
+             color: #e8f6ff; opacity: 0; transform: translateY(14px) scale(.97);
+             transition: opacity .6s ease, transform .8s cubic-bezier(.16, .9, .24, 1.06); }
+  .carte.visible { opacity: 1; transform: none; }
+  .carte h2 { margin: 0 0 16px; font-size: 21px; font-weight: 600; letter-spacing: .02em; color: #fff;
+                text-shadow: 0 0 14px rgba(var(--rgb), .55); }
+  .carte p { margin: 10px 0; font-size: 16px; line-height: 1.5; color: #d6ecfa; }
+  .chiffres { display: flex; gap: 14px; margin: 12px 0; flex-wrap: wrap; }
+  .chiffre { flex: 1; min-width: 140px; padding: 14px 16px; border-radius: 16px;
+             background: rgba(60, 170, 255, .1); border: 1px solid rgba(110, 210, 255, .25); }
+  .chiffre b { display: block; font-size: 38px; font-weight: 650; color: #7fe3ff; line-height: 1.1;
+               text-shadow: 0 0 18px rgba(80, 210, 255, .6); font-variant-numeric: tabular-nums; }
+  .chiffre span { font-size: 13px; color: #a9cbe0; letter-spacing: .03em; }
+  .chiffre.bas b { color: #ffb38a; text-shadow: 0 0 18px rgba(255, 150, 90, .5); }
+  .formule { margin: 12px 0; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .04);
+             font-size: 20px; color: #fff; overflow-x: hidden; }
+  ol.etapes { margin: 10px 0; padding-left: 0; list-style: none; counter-reset: e; }
+  ol.etapes li { counter-increment: e; position: relative; padding: 7px 0 7px 38px; font-size: 16px;
+                 line-height: 1.45; color: #d6ecfa; }
+  ol.etapes li::before { content: counter(e); position: absolute; left: 0; top: 6px; width: 25px; height: 25px;
+                         border-radius: 50%; background: rgba(80, 200, 255, .2); border: 1px solid rgba(120, 215, 255, .5);
+                         color: #9ee9ff; font-size: 13px; text-align: center; line-height: 25px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+  th { text-align: left; color: #8fdcff; font-weight: 600; border-bottom: 1px solid rgba(120, 210, 255, .4); padding: 7px 8px; }
+  td { padding: 7px 8px; border-bottom: 1px solid rgba(255, 255, 255, .07); color: #e2f2fc; font-variant-numeric: tabular-nums; }
+  .schema { display: block; margin: 12px auto; max-width: 100%; max-height: 330px; }
+  .katex { color: #fff; }
+  .graphique { display: block; width: 100%; height: auto; margin: 8px 0 4px; overflow: visible; }
+  .graphique text { font-family: -apple-system, sans-serif; }
+  .legende-series { display: flex; gap: 16px; font-size: 13px; color: #b9d8ea; margin: 2px 0 8px; flex-wrap: wrap; }
+  .legende-series i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .jauge { margin: 14px 0; }
+  .jauge .haut { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: #b9d8ea; }
+  .jauge .haut b { font-size: 30px; color: #7fe3ff; text-shadow: 0 0 16px rgba(80, 210, 255, .5); }
+  .jauge .barre { height: 14px; border-radius: 7px; background: rgba(255, 255, 255, .08); margin-top: 8px; overflow: hidden; }
+  .jauge .barre div { height: 100%; border-radius: 7px; background: linear-gradient(90deg, #2f9bff, #7fe8ff);
+                      box-shadow: 0 0 14px rgba(90, 210, 255, .7); transition: width 1.2s ease; }
+  .jauge.atteint .barre div { background: linear-gradient(90deg, #26c281, #8dffc8); }
+  ul.liste { list-style: none; margin: 10px 0; padding: 0; }
+  ul.liste li { padding: 8px 0 8px 34px; position: relative; font-size: 16px; color: #e2f2fc; border-bottom: 1px solid rgba(255,255,255,.06); }
+  ul.liste li::before { content: ""; position: absolute; left: 2px; top: 9px; width: 18px; height: 18px; border-radius: 6px;
+                        border: 1.5px solid rgba(130, 215, 255, .7); }
+  ul.liste li.fait { color: #7f98a8; text-decoration: line-through; }
+  ul.liste li.fait::before { background: rgba(80, 210, 160, .35); border-color: #6fe0b0; }
+  ul.liste li.fait::after { content: "✓"; position: absolute; left: 6px; top: 7px; font-size: 14px; color: #d9fff0; }
+  .meteo { display: flex; gap: 10px; margin: 12px 0; }
+  .meteo > div { flex: 1; text-align: center; padding: 12px 6px; border-radius: 14px; background: rgba(60, 170, 255, .1);
+               border: 1px solid rgba(110, 210, 255, .2); font-size: 13px; color: #b9d8ea; }
+  .meteo .icone { display: block; font-size: 30px; margin: 4px 0; }
+  .meteo b { color: #fff; font-size: 16px; }
+  .frise { margin: 12px 0 6px 8px; border-left: 2px solid rgba(110, 210, 255, .45); }
+  .frise > div { position: relative; padding: 4px 0 12px 20px; }
+  .frise > div::before { content: ""; position: absolute; left: -7px; top: 8px; width: 12px; height: 12px; border-radius: 50%;
+                       background: #7fe3ff; box-shadow: 0 0 10px rgba(90, 210, 255, .9); }
+  .frise .heure { font-size: 13px; color: #8fdcff; font-variant-numeric: tabular-nums; }
+  .frise .titre { font-size: 16px; color: #fff; }
+  .frise .detail { font-size: 13px; color: #9fbfd2; }
+
+
+  .chiffre.bravo b { color: #ffd86b; text-shadow: 0 0 18px rgba(255, 200, 80, .6); }
+  /* --- Le style « Jarvis » : coins de visée, balayage, en-tête, couleur de chaque carte --- */
+  .carte .coins { position: absolute; inset: 8px; pointer-events: none; opacity: .85; --c: var(--accent);
+    background: linear-gradient(var(--c), var(--c)) top left / 16px 2px no-repeat,
+                linear-gradient(var(--c), var(--c)) top left / 2px 16px no-repeat,
+                linear-gradient(var(--c), var(--c)) top right / 16px 2px no-repeat,
+                linear-gradient(var(--c), var(--c)) top right / 2px 16px no-repeat,
+                linear-gradient(var(--c), var(--c)) bottom left / 16px 2px no-repeat,
+                linear-gradient(var(--c), var(--c)) bottom left / 2px 16px no-repeat,
+                linear-gradient(var(--c), var(--c)) bottom right / 16px 2px no-repeat,
+                linear-gradient(var(--c), var(--c)) bottom right / 2px 16px no-repeat;
+    filter: drop-shadow(0 0 4px var(--c)); }
+  .carte .scan { position: absolute; left: 0; right: 0; height: 70px; top: -80px; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(var(--rgb), .2), transparent); }
+  .carte.visible .scan { animation: balayage 1.4s ease-out .2s 1; }
+  @keyframes balayage { to { top: 110%; } }
+  .carte::before { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; opacity: .5;
+    background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .018) 0 1px, transparent 1px 3px); }
+  .carte.coin { padding: 18px 20px 20px; }
+  .en-tete { display: flex; justify-content: space-between; align-items: center; margin: -8px -4px 12px 0;
+             font-size: 10.5px; letter-spacing: .28em; text-transform: uppercase; color: rgba(var(--rgb), .9); }
+  .en-tete .point { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 9px; vertical-align: 1px;
+                    background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: clignote 2.4s infinite; }
+  .en-tete .droite { display: flex; align-items: center; gap: 10px; letter-spacing: .12em; color: rgba(255, 255, 255, .45); }
+  .fermer { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+            font-size: 11px; letter-spacing: 0; color: rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .06);
+            border: 1px solid rgba(255, 255, 255, .12); }
+  .fermer.survol { color: #fff; background: rgba(255, 90, 90, .45); border-color: rgba(255, 140, 140, .7); }
+  .carte h2 .icone { margin-right: 10px; filter: drop-shadow(0 0 8px rgba(var(--rgb), .6)); }
+  .chiffre { background: rgba(var(--rgb), .1); border-color: rgba(var(--rgb), .28); }
+  .carte .chiffre:not(.bas):not(.bravo) b { color: var(--accent); text-shadow: 0 0 18px rgba(var(--rgb), .6); }
+  ol.etapes li::before { background: rgba(var(--rgb), .2); border-color: rgba(var(--rgb), .55); color: #e8fbff; }
+  ol.etapes li { transition: opacity .6s ease, transform .5s ease; }
+  ol.etapes.suivi li { opacity: .25; }
+  ol.etapes.suivi li.allumee { opacity: 1; }
+  ol.etapes li.active { transform: translateX(6px); }
+  ol.etapes li.active::before { background: var(--accent); color: #03121e; box-shadow: 0 0 16px var(--accent); }
+  @keyframes clignote { 50% { opacity: .3; } }
+
+  /* --- Ce qu'on peut toucher --- */
+  .cliquable { cursor: pointer; transition: transform .16s ease, background .2s, border-color .2s, box-shadow .2s, opacity .3s; }
+  .cliquable.presse { transform: scale(.96) !important; }
+  .qcm .choix.cliquable.survol { background: rgba(var(--rgb), .2); border-color: rgba(var(--rgb), .75);
+                                 transform: translateX(5px); box-shadow: 0 0 18px rgba(var(--rgb), .3); }
+  .qcm .choix.choisi { background: rgba(var(--rgb), .3); border-color: var(--accent); animation: choisi 1s ease-in-out infinite alternate; }
+  .qcm.repondu .choix:not(.choisi) { opacity: .45; }
+  @keyframes choisi { to { box-shadow: 0 0 24px rgba(var(--rgb), .6); } }
+  .boutons { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 4px; }
+  .bouton { padding: 10px 20px; border-radius: 999px; font-size: 15px; color: #fff; background: rgba(var(--rgb), .12);
+            border: 1px solid rgba(var(--rgb), .5); }
+  .bouton:first-child { background: linear-gradient(135deg, rgba(var(--rgb), .6), rgba(var(--rgb), .25));
+                        box-shadow: 0 0 18px rgba(var(--rgb), .35); }
+  .bouton.survol { transform: translateY(-2px) scale(1.05); box-shadow: 0 0 26px rgba(var(--rgb), .6); }
+  .boutons.repondu .bouton:not(.choisi) { opacity: .3; }
+  .boutons.repondu .bouton.choisi { animation: choisi 1s ease-in-out infinite alternate; }
+  ul.liste li.cliquable.survol { background: rgba(var(--rgb), .08); }
+  ul.liste li.cliquable.survol::before { border-color: var(--accent); box-shadow: 0 0 10px rgba(var(--rgb), .6); }
+  ul.liste li.fait::after { animation: coche .4s cubic-bezier(.2, 1.6, .4, 1); }
+  @keyframes coche { from { transform: scale(0); } }
+  #orbe.survol canvas { filter: brightness(1.3) saturate(1.2); }
+  .bulle { position: fixed; z-index: 50; pointer-events: none; padding: 6px 11px; border-radius: 10px; white-space: nowrap;
+           background: rgba(4, 12, 24, .94); border: 1px solid rgba(120, 215, 255, .55); color: #fff; font-size: 13px;
+           box-shadow: 0 0 18px rgba(60, 180, 255, .35); transform: translate(-50%, -135%); opacity: 0; transition: opacity .15s; }
+  .bulle.visible { opacity: 1; }
+  .graphique .cible { fill: transparent; }
+  .graphique .cible.allume { fill: rgba(255, 255, 255, .22); stroke: #fff; stroke-width: 1.5; }
+  .graphique .barre-g.allume { fill-opacity: 1; filter: brightness(1.35) drop-shadow(0 0 10px #fff) !important; }
+
+  /* --- Ça bouge --- */
+  .trace { stroke-dasharray: 1; stroke-dashoffset: 1; animation: trace 1.5s cubic-bezier(.4, 0, .2, 1) .3s forwards; }
+  @keyframes trace { to { stroke-dashoffset: 0; } }
+  .apparait { opacity: 0; animation: apparait .7s ease 1.3s forwards; }
+  @keyframes apparait { to { opacity: 1; } }
+  .barre-g { transform-box: fill-box; transform-origin: 50% 100%; animation: pousse .9s cubic-bezier(.2, .9, .3, 1.12) both; }
+  @keyframes pousse { from { transform: scaleY(0); } }
+  .frise > div.passe { opacity: .42; }
+  .frise > div.maintenant::before { background: #ffd86b; box-shadow: 0 0 16px #ffd86b; animation: clignote 1.6s infinite; }
+  .frise > div.maintenant .titre::after { content: "maintenant"; margin-left: 10px; padding: 2px 9px; border-radius: 999px;
+    font-size: 10px; letter-spacing: .16em; text-transform: uppercase; vertical-align: 2px; background: rgba(255, 216, 107, .18); color: #ffd86b; }
+  .resultat { display: flex; align-items: center; gap: 22px; margin: 6px 0; }
+  .resultat svg { width: 128px; height: 128px; flex: none; }
+  .resultat .arc { transition: stroke-dashoffset 1.6s cubic-bezier(.3, .8, .3, 1); }
+  .resultat .message b { display: block; font-size: 24px; color: #fff; margin-bottom: 4px; }
+  .resultat .message span { font-size: 14px; color: #b9d8ea; }
+  .niveau { display: flex; gap: 22px; align-items: center; margin: 4px 0 10px; }
+  .niveau .badge { position: relative; width: 118px; height: 118px; flex: none; }
+  .niveau .badge svg { width: 100%; height: 100%; animation: tourne 18s linear infinite; }
+  .niveau .badge b { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+                     font-size: 44px; font-weight: 700; color: #ffd86b; text-shadow: 0 0 22px rgba(255, 200, 80, .8); line-height: 1; }
+  .niveau .badge b small { font-size: 10px; letter-spacing: .3em; color: rgba(255, 216, 107, .8); margin-bottom: 2px; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  .niveau .xp { flex: 1; }
+  .niveau .xp .ligne { display: flex; justify-content: space-between; font-size: 13px; color: #d9c79a; margin-bottom: 7px; }
+  .niveau .xp .barre-xp { height: 12px; border-radius: 6px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+  .niveau .xp .barre-xp div { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #ff9d3c, #ffd86b, #fff3c4);
+                              box-shadow: 0 0 16px rgba(255, 200, 80, .8); transition: width 1.6s cubic-bezier(.3, .8, .3, 1); }
+  .niveau .xp .suivant { margin-top: 7px; font-size: 12px; color: #9fb4c4; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 6px; }
+  .stats div { padding: 10px 6px; border-radius: 14px; text-align: center; background: rgba(var(--rgb), .1); border: 1px solid rgba(var(--rgb), .25); }
+  .stats b { display: block; font-size: 24px; color: #fff; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 11px; color: #c9b98f; letter-spacing: .03em; }
+  /* --- Les hologrammes du récap, autour de l'orbe (sans cadre) --- */
+  #holo .holo-el { position: absolute; opacity: 0; transform: translateY(10px) scale(.96); filter: blur(6px);
+                   transition: opacity 1s ease, transform 1.1s cubic-bezier(.2, .8, .2, 1), filter 1s ease;
+                   pointer-events: none; color: #c4f0ff; white-space: nowrap; }
+  #holo .holo-el.allume { opacity: 1; transform: none; filter: none; }
+  /* un halo sombre et flou derrière chaque hologramme : lisible même sur un fond clair, sans cadre */
+  #holo .holo-el > * , .holo-heure, .holo-date { position: relative; }
+  .holo-heure::before, .holo-date > span::before, .holo-gauche::before, .holo-droite::before, .holo-bas .pastille::before {
+    content: ""; position: absolute; z-index: -1; inset: -14px -30px; border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(2, 10, 24, .72) 0%, rgba(2, 10, 24, .45) 45%, transparent 72%); }
+  .holo-heure::before { inset: 6px calc(50% - 170px) 0; }
+  #holo small { display: block; font-size: 10px; letter-spacing: .34em; text-transform: uppercase; color: rgba(140, 220, 255, .7); }
+  .holo-heure { top: -14px; left: 0; right: 0; text-align: center; font-size: 84px; font-weight: 250;
+                letter-spacing: .05em; font-variant-numeric: tabular-nums; color: #eafaff;
+                text-shadow: 0 0 18px rgba(90, 210, 255, .9), 0 0 50px rgba(60, 170, 255, .5); }
+  .holo-heure .dp { animation: clignote 1s steps(2) infinite; }
+  .holo-date { top: 92px; left: 0; right: 0; text-align: center; font-size: 13px; letter-spacing: .45em;
+               text-transform: uppercase; color: #d4f3ff; text-shadow: 0 0 10px rgba(90, 210, 255, .8); }
+  .holo-date > span { position: relative; display: inline-block; font-weight: 600; font-size: 14px; }
+  .holo-date > span::before { inset: -16px -44px !important;
+    background: radial-gradient(ellipse at center, rgba(2, 10, 24, .85) 0%, rgba(2, 10, 24, .6) 50%, transparent 75%) !important; }
+  .holo-date::before, .holo-date::after { content: ""; display: inline-block; width: 46px; height: 1px; vertical-align: 4px;
+               margin: 0 14px; background: linear-gradient(90deg, transparent, rgba(127, 227, 255, .8), transparent); }
+  .holo-gauche { top: 318px; right: calc(100% - 78px); display: flex; align-items: center; gap: 12px; text-align: right; }
+  .holo-droite { top: 290px; left: calc(100% - 78px); display: flex; align-items: center; gap: 12px; }
+  .holo-gauche b { font-size: 24px; font-weight: 500; color: #fff; text-shadow: 0 0 14px rgba(90, 210, 255, .8); }
+  .holo-gauche b::before { content: "⌖ "; color: #7fe3ff; }
+  .trait { position: relative; width: 80px; height: 1px; flex: none; background: linear-gradient(90deg, transparent, #7fe3ff); }
+  .holo-droite .trait { background: linear-gradient(270deg, transparent, #7fe3ff); }
+  .trait::after { content: ""; position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: #7fe3ff;
+                  box-shadow: 0 0 10px #7fe3ff; right: -3px; }
+  .holo-droite .trait::after { right: auto; left: -3px; }
+  .meteo-holo { display: flex; align-items: center; gap: 12px; }
+  .meteo-icone { position: relative; font-size: 46px; animation: flotte 3.2s ease-in-out infinite; filter: drop-shadow(0 0 12px rgba(150, 220, 255, .6)); }
+  .meteo-icone .goutte { position: absolute; top: 40px; width: 2px; height: 10px; border-radius: 2px; background: #7fd4ff;
+                         box-shadow: 0 0 6px #7fd4ff; animation: pluie .9s linear infinite; }
+  .meteo-icone.soleil { animation: flotte 3.2s ease-in-out infinite, rayonne 2.4s ease-in-out infinite; }
+  @keyframes flotte { 50% { transform: translateY(-6px); } }
+  @keyframes pluie { from { transform: translateY(0); opacity: 1; } to { transform: translateY(26px); opacity: 0; } }
+  @keyframes rayonne { 50% { filter: drop-shadow(0 0 22px rgba(255, 210, 90, .95)); } }
+  .holo-droite .temp { font-size: 58px; font-weight: 200; color: #fff; line-height: 1; text-shadow: 0 0 18px rgba(90, 210, 255, .8); }
+  .holo-droite .temps { margin-top: 4px; letter-spacing: .12em; color: #bfeaff !important; }
+  .holo-bas { top: 592px; left: 0; right: 0; text-align: center; }
+  .holo-bas .pastille { display: inline-flex; align-items: center; gap: 12px; padding: 8px 18px; border-radius: 999px;
+                        border: 1px solid rgba(127, 227, 255, .55); background: rgba(4, 18, 36, .82);
+                        box-shadow: 0 0 20px rgba(60, 180, 255, .3); font-size: 15px; color: #fff; }
+  .holo-bas .pastille small { display: inline; }
+  #holo.actif ~ #etat { opacity: 0 !important; }
+  .confettis { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+  .qcm .question { font-size: 18px; color: #fff; margin: 4px 0 14px; }
+  .qcm .choix { display: flex; gap: 12px; align-items: center; padding: 10px 14px; margin: 8px 0; border-radius: 14px;
+                background: rgba(60, 170, 255, .08); border: 1px solid rgba(110, 210, 255, .22); font-size: 16px; color: #e2f2fc; }
+  .qcm .choix b { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+                  background: rgba(80, 200, 255, .22); color: #9ee9ff; font-size: 14px; flex: none; }
+  .qcm .choix.juste { background: rgba(60, 220, 150, .18); border-color: rgba(110, 240, 180, .6); }
+  .qcm .choix.juste b { background: #3fd99a; color: #04281a; }
+  .qcm .choix.faux { background: rgba(255, 110, 110, .14); border-color: rgba(255, 140, 140, .5); }
+  .qcm .choix.neutre { opacity: .55; }
+  .qcm .score { margin-top: 12px; text-align: right; font-size: 14px; color: #9fd8f5; letter-spacing: .05em; }
+  .minuteur { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0; }
+  .minuteur .anneau { width: 150px; height: 150px; }
+  .minuteur span { font-size: 14px; color: #b9d8ea; letter-spacing: .05em; }
+  .minuteur.termine circle:nth-child(2) { stroke: #3fd99a; }
+
+  /* --- L'écran du récap : un voile sur tout l'écran, les cartes autour de l'orbe --- */
+  #voile { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s ease;
+           background: radial-gradient(ellipse at 50% 45%, rgba(4, 14, 30, .72) 0%, rgba(2, 7, 16, .9) 65%, rgba(1, 3, 9, .95) 100%); }
+  #voile::before { content: ""; position: absolute; inset: 0; opacity: .5;
+           background-image: linear-gradient(rgba(95, 216, 255, .06) 1px, transparent 1px),
+                             linear-gradient(90deg, rgba(95, 216, 255, .06) 1px, transparent 1px);
+           background-size: 46px 46px; -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%); }
+  #voile::after { content: ""; position: absolute; left: 0; right: 0; height: 160px; top: -160px;
+           background: linear-gradient(180deg, transparent, rgba(95, 216, 255, .07), transparent);
+           animation: balayage 6s linear infinite; }
+  @keyframes balayage { to { transform: translateY(calc(100vh + 160px)); } }
+  #voile.actif { opacity: 1; }
+  #bilan-fin { position: fixed; top: 16px; left: 50%; transform: translate(-50%, -10px); z-index: 30; opacity: 0;
+           padding: 9px 22px; border-radius: 999px; font-size: 14px; letter-spacing: .08em; color: #fff;
+           background: linear-gradient(135deg, rgba(95, 216, 255, .45), rgba(95, 216, 255, .15));
+           border: 1px solid rgba(127, 227, 255, .6); box-shadow: 0 0 22px rgba(95, 216, 255, .35);
+           transition: opacity .6s ease, transform .6s ease, box-shadow .2s ease; pointer-events: none; }
+  #bilan-fin.actif { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #bilan-fin.survol { box-shadow: 0 0 32px rgba(95, 216, 255, .7); transform: translate(-50%, -1px) scale(1.05); }
+  .cours-ligne { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  .cours-chip { flex: 1; min-width: 104px; padding: 10px 12px; border-radius: 14px; background: rgba(var(--rgb), .1);
+           border: 1px solid rgba(var(--rgb), .3); animation: puce .55s cubic-bezier(.16, .9, .24, 1.1) both; }
+  .cours-chip .h { font-size: 12px; color: rgba(var(--rgb), 1); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+  .cours-chip b { display: block; margin: 3px 0 2px; font-size: 15px; font-weight: 600; color: #fff; }
+  .cours-chip span { font-size: 12px; color: #a9b8d0; }
+  .cours-chip.annule { opacity: .45; } .cours-chip.annule b { text-decoration: line-through; }
+  .cours-chip.passe { opacity: .5; }
+  .cours-chip.maintenant { background: rgba(var(--rgb), .28); box-shadow: 0 0 18px rgba(var(--rgb), .45); }
+  @keyframes puce { from { opacity: 0; transform: translateY(12px) scale(.9); } }
+  /* Pendant le récap : les cartes prennent toute la largeur de leur colonne, chiffres plus compacts */
+  body.bilan .zone-droite > .carte[data-bilan] { width: 560px; }
+  body.bilan .zone-gauche > .carte[data-bilan] { width: 440px; }
+  body.bilan .zone-bas { width: 300px; }
+  body.bilan .carte[data-bilan] { padding: 20px 22px 20px; }
+  body.bilan .carte[data-bilan] h2 { margin-bottom: 10px; font-size: 19px; }
+  body.bilan .carte[data-bilan] .chiffres { gap: 10px; margin: 8px 0; flex-wrap: nowrap; }
+  body.bilan .carte[data-bilan] .chiffre { min-width: 0; padding: 10px 12px; }
+  body.bilan .carte[data-bilan] .chiffre b { font-size: 27px; }
+  body.bilan .carte[data-bilan] .boutons { margin-top: 10px; }
+  body.bilan .zone-bas { bottom: 50px; }
+
+  /* --- Le HUD du récap : cadre de tout l'écran, état des systèmes, bandeau défilant, anneaux --- */
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1s ease; z-index: 1;
+         color: #9fe6ff; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; }
+  body.bilan #hud { opacity: 1; }
+  #hud .coin-ecran { position: absolute; width: 70px; height: 70px; border: 2px solid rgba(127, 227, 255, .75);
+         filter: drop-shadow(0 0 6px rgba(95, 216, 255, .8)); }
+  #hud .c1 { top: 10px; left: 10px; border-right: none; border-bottom: none; border-top-left-radius: 10px; }
+  #hud .c2 { top: 10px; right: 10px; border-left: none; border-bottom: none; border-top-right-radius: 10px; }
+  #hud .c3 { bottom: 10px; left: 10px; border-right: none; border-top: none; border-bottom-left-radius: 10px; }
+  #hud .c4 { bottom: 10px; right: 10px; border-left: none; border-top: none; border-bottom-right-radius: 10px; }
+  #hud .regle { position: absolute; top: 18%; bottom: 18%; width: 10px;
+         background: repeating-linear-gradient(180deg, rgba(127, 227, 255, .45) 0 1px, transparent 1px 12px); }
+  #hud .regle.g { left: 14px; } #hud .regle.d { right: 14px; }
+  #hud .marque { position: absolute; top: 22px; left: 40px; }
+  #hud .marque b { display: block; font-size: 15px; letter-spacing: .5em; color: #fff; font-weight: 600;
+         text-shadow: 0 0 12px rgba(95, 216, 255, .9); }
+  #hud .journal { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 10px; letter-spacing: .14em; }
+  #hud .journal div { opacity: 0; transform: translateX(-8px); transition: opacity .4s ease, transform .4s ease; color: #7fcff0; }
+  #hud .journal div.vu { opacity: 1; transform: none; }
+  #hud .journal div::before { content: "◆ "; color: #4fe3a1; }
+  #hud .etat-systeme { position: absolute; top: 24px; right: 40px; display: flex; gap: 18px; align-items: center; }
+  #hud .etat-systeme span i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px;
+         background: #4fe3a1; box-shadow: 0 0 8px #4fe3a1; vertical-align: 1px; animation: pulse 2s ease-in-out infinite; }
+  #hud .etat-systeme span.non i { background: #ff8a7a; box-shadow: 0 0 8px #ff8a7a; }
+  #hud .pile { display: inline-block; width: 26px; height: 11px; border: 1.5px solid #9fe6ff; border-radius: 3px;
+         margin-right: 7px; vertical-align: -2px; position: relative; }
+  #hud .pile::after { content: ""; position: absolute; right: -4px; top: 3px; width: 2px; height: 4px; background: #9fe6ff; }
+  #hud .pile em { position: absolute; left: 1px; top: 1px; bottom: 1px; background: #4fe3a1; border-radius: 1px; }
+  #hud .bandeau { position: absolute; left: 90px; right: 90px; bottom: 16px; height: 22px; overflow: hidden;
+         border-top: 1px solid rgba(127, 227, 255, .25); border-bottom: 1px solid rgba(127, 227, 255, .25);
+         -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+  #hud .bandeau div { position: absolute; white-space: nowrap; top: 4px; left: 100%; font-size: 11px; color: #bfefff;
+         animation: defile 38s linear infinite; }
+  #hud .bandeau div span { margin-right: 60px; } #hud .bandeau div span::before { content: "▸ "; color: #5fd8ff; }
+  @keyframes defile { to { transform: translateX(calc(-100% - 100vw)); } }
+  @keyframes pulse { 50% { opacity: .35; } }
+  #anneaux { position: absolute; left: 0; top: 0; width: 600px; height: 680px; pointer-events: none; opacity: 0;
+         transition: opacity 1.2s ease; }
+  body.bilan #anneaux { opacity: 1; }
+  #anneaux g { transform-origin: 300px 298px; }
+  #anneaux .a1 { animation: tourne 26s linear infinite; } #anneaux .a2 { animation: tourne 40s linear infinite reverse; }
+  #anneaux .a3 { animation: tourne 70s linear infinite; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+
+  /* ================= Style « tech » : panneaux holographiques ================= */
+  /* Coins coupés en biais, cadre lumineux qui se dessine, légère inclinaison en 3D vers l'orbe */
+  .carte { border-radius: 3px; border-color: rgba(var(--rgb), .16);
+    clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%, 0 24px);
+    background: linear-gradient(160deg, rgba(9, 25, 48, .93), rgba(3, 9, 20, .95));
+    box-shadow: inset 0 0 40px rgba(var(--rgb), .1), inset 0 1px 0 rgba(var(--rgb), .25); }
+  .carte .coins { display: none; }
+  .carte .cadre { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .carte .cadre path { fill: none; vector-effect: non-scaling-stroke; }
+  .carte .cadre .fond-cadre { stroke: rgba(var(--rgb), .5); stroke-width: 1; }
+  .carte .cadre .accent { stroke: var(--accent); stroke-width: 2.5; filter: drop-shadow(0 0 4px var(--accent)); }
+  .carte .cadre .dessin { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .carte.visible .cadre .dessin { animation: trace 1.1s cubic-bezier(.5, 0, .2, 1) .05s forwards; }
+  .carte .trame { position: absolute; inset: 0; pointer-events: none; opacity: .09;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48.5' viewBox='0 0 28 48.5'%3E%3Cpath d='M14 0 L28 8.08 L28 24.25 L14 32.33 L0 24.25 L0 8.08 Z M14 32.33 L14 48.5' fill='none' stroke='%237fe3ff' stroke-width='1'/%3E%3C/svg%3E");
+    -webkit-mask-image: linear-gradient(135deg, #000 0%, transparent 45%, transparent 70%, #000 100%); }
+  .carte .reflet { position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; pointer-events: none;
+    background: linear-gradient(100deg, transparent, rgba(var(--rgb), .09), transparent); transform: skewX(-18deg); }
+  .carte.visible .reflet { animation: reflet 7s ease-in-out 1.6s infinite; }
+  @keyframes reflet { 0% { left: -60%; } 22%, 100% { left: 130%; } }
+  .carte .rail { position: absolute; left: 7px; top: 34px; bottom: 34px; width: 5px; pointer-events: none; opacity: .55;
+    background: repeating-linear-gradient(180deg, rgba(var(--rgb), .8) 0 1px, transparent 1px 9px); }
+  .carte .rail::after { content: ""; position: absolute; left: -1px; width: 7px; height: 22px; top: 0; background: var(--accent);
+    box-shadow: 0 0 8px var(--accent); animation: curseur 3.4s ease-in-out infinite alternate; }
+  @keyframes curseur { to { top: calc(100% - 22px); } }
+  .carte .telemetrie { position: absolute; right: 34px; bottom: 7px; font-size: 8.5px; letter-spacing: .26em; pointer-events: none;
+    color: rgba(var(--rgb), .6); font-family: "SF Mono", Menlo, monospace; text-transform: uppercase; }
+  .carte .telemetrie i { display: inline-block; width: 5px; height: 7px; margin-left: 2px; background: rgba(var(--rgb), .7);
+    animation: clignote 1.2s infinite; }
+  .carte .telemetrie i:nth-child(2) { animation-delay: .2s; } .carte .telemetrie i:nth-child(3) { animation-delay: .4s; }
+  .en-tete .code { margin-left: 12px; font-family: "SF Mono", Menlo, monospace; letter-spacing: .12em; color: rgba(255, 255, 255, .32); }
+  .en-tete .activite { display: inline-flex; gap: 2px; align-items: flex-end; height: 10px; }
+  .en-tete .activite i { width: 2px; background: rgba(var(--rgb), .8); animation: activite .9s ease-in-out infinite alternate; }
+  .en-tete .activite i:nth-child(1) { height: 40%; animation-delay: -.2s; } .en-tete .activite i:nth-child(2) { height: 90%; animation-delay: -.5s; }
+  .en-tete .activite i:nth-child(3) { height: 60%; animation-delay: -.1s; } .en-tete .activite i:nth-child(4) { height: 100%; animation-delay: -.7s; }
+  .en-tete .activite i:nth-child(5) { height: 50%; animation-delay: -.35s; }
+  @keyframes activite { to { transform: scaleY(.25); } }
+  /* Inclinaison holographique : chaque panneau se tourne un peu vers l'orbe */
+  .zone-droite > .carte.visible { transform: perspective(1500px) rotateY(-5deg); transform-origin: 100% 50%; }
+  .zone-gauche > .carte.visible { transform: perspective(1500px) rotateY(5deg); transform-origin: 0 50%; }
+  .zone-haut > .carte.visible { transform: perspective(1500px) rotateX(-4deg); transform-origin: 50% 0; }
+  .zone-bas > .carte.visible { transform: perspective(1500px) rotateX(4deg); transform-origin: 50% 100%; }
+  /* Allumage : le panneau grésille une fraction de seconde, puis son contenu monte ligne par ligne */
+  .carte.visible { animation: vacille .65s linear 1; }
+  @keyframes vacille { 0% { opacity: 0; } 8% { opacity: .85; } 13% { opacity: .2; } 20% { opacity: 1; } 27% { opacity: .55; } 34%, 100% { opacity: 1; } }
+  .carte.visible > div:first-child > :not(.en-tete) { animation: monte .55s cubic-bezier(.2, .8, .2, 1) both; }
+  .carte.visible > div:first-child > :nth-child(2) { animation-delay: .25s; }
+  .carte.visible > div:first-child > :nth-child(3) { animation-delay: .35s; }
+  .carte.visible > div:first-child > :nth-child(4) { animation-delay: .45s; }
+  .carte.visible > div:first-child > :nth-child(5) { animation-delay: .55s; }
+  .carte.visible > div:first-child > :nth-child(n+6) { animation-delay: .65s; }
+  @keyframes monte { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } }
+  .chiffre { border-radius: 4px; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  .chiffre span { text-transform: uppercase; font-size: 11px; letter-spacing: .14em; }
+
+  /* --- Les liaisons lumineuses entre l'orbe et ses panneaux --- */
+  #liens { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible;
+           transition: opacity .5s ease; }
+  #liens .base { fill: none; stroke-width: 1; opacity: .45; }
+  #liens .flux { fill: none; stroke-width: 2; stroke-dasharray: 3 22; animation: flux 1.1s linear infinite; filter: drop-shadow(0 0 3px currentColor); }
+  @keyframes flux { to { stroke-dashoffset: -25; } }
+  #liens circle { filter: drop-shadow(0 0 5px currentColor); }
+  #liens .lien { opacity: 0; transition: opacity .6s ease .35s; } #liens .lien.on { opacity: 1; }
+
+  /* --- L'orbe éveillée : anneaux gradués, et un arc qui suit ta voix et la sienne --- */
+  body.eveille:not(.discret) #anneaux { opacity: .55; }
+  body.bilan #anneaux { opacity: 1; }
+  #anneaux .a4 { transform-origin: 300px 298px; animation: tourne 9s linear infinite; }
+  #anneaux .niveau-arc { transition: stroke-dasharray .08s linear; }
+  #anneaux .visee { animation: pulse 2.4s ease-in-out infinite; }
+
+  /* --- Le récap : démarrage, grille hexagonale, oscilloscope, radar --- */
+  #voile.actif { animation: ouvre 1s cubic-bezier(.6, 0, .2, 1) 1; }
+  @keyframes ouvre { 0% { clip-path: inset(50% 0 50% 0); } 30% { clip-path: inset(49.6% 0 49.6% 0); } 100% { clip-path: inset(0 0 0 0); } }
+  #voile::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0 L56 16.17 L56 48.5 L28 64.67 L0 48.5 L0 16.17 Z M28 64.67 L28 97' fill='none' stroke='rgba(95,216,255,0.16)' stroke-width='1'/%3E%3C/svg%3E") !important;
+                   background-size: 56px 97px !important; }
+  #boot { position: fixed; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; pointer-events: none; z-index: 31; opacity: 0;
+          background: linear-gradient(90deg, transparent, #bff3ff 20%, #fff 50%, #bff3ff 80%, transparent);
+          box-shadow: 0 0 24px #5fd8ff, 0 0 60px #5fd8ff; transform: scaleX(0); }
+  #boot.go { animation: boot 1.1s cubic-bezier(.5, 0, .2, 1) 1; }
+  @keyframes boot { 0% { opacity: 1; transform: scaleX(0); } 30% { opacity: 1; transform: scaleX(1); } 55% { opacity: .9; transform: scaleX(1) scaleY(1); }
+                    100% { opacity: 0; transform: scaleX(1) scaleY(40); } }
+  #hud .onde { position: absolute; top: 20px; width: 220px; height: 30px; opacity: .85; }
+  #hud .onde.g { right: calc(50% + 90px); } #hud .onde.d { left: calc(50% + 90px); transform: scaleX(-1); }
+  #hud .lecture { margin-top: 5px; font-family: "SF Mono", Menlo, monospace; font-size: 9.5px; letter-spacing: .18em; color: rgba(127, 227, 255, .55); }
+  #hud .radar { display: inline-block; position: relative; width: 22px; height: 22px; border-radius: 50%; vertical-align: -7px;
+                border: 1px solid rgba(127, 227, 255, .6); overflow: hidden;
+                background: repeating-radial-gradient(circle, transparent 0 4px, rgba(127, 227, 255, .25) 4px 5px); }
+  #hud .radar::after { content: ""; position: absolute; inset: 0; border-radius: 50%; animation: tourne 2.2s linear infinite;
+                       background: conic-gradient(from 0deg, rgba(127, 227, 255, .85), transparent 25%); }
+  #orbe.glisse { transition: none; }
+  body.orbe-posee #orbe { z-index: 4; }
+</style>
+</head>
+<body>
+<div id="orbe">
+  <canvas id="toile"></canvas>
+  <div id="etat"></div>
+  <div id="oeil">◉ Je regarde ton écran</div>
+  <div id="sous-titres"><span id="toi" class="vide"></span></div>
+</div>
+<script>
+// L'orbe de Jarvis : une sphère d'énergie dessinée par la puce graphique (WebGL), avec
+// des anneaux en orbite. Elle change selon ce que fait Jarvis : il écoute, il réfléchit, il parle.
+const toile = document.getElementById("toile");
+const gl = toile.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true });
+
+const SOMMETS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
+const PIXELS = `
+precision highp float;
+uniform vec2 uRes; uniform float uTemps, uNiveau, uApparition, uTourbillon, uDecalage;
+uniform vec3 uCouleurA, uCouleurB;
+
+float hasard(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float bruit(vec3 x){
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hasard(i), hasard(i + vec3(1,0,0)), f.x), mix(hasard(i + vec3(0,1,0)), hasard(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hasard(i + vec3(0,0,1)), hasard(i + vec3(1,0,1)), f.x), mix(hasard(i + vec3(0,1,1)), hasard(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p){ float v = 0.0, a = 0.5; for (int k = 0; k < 5; k++){ v += a * bruit(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return v; }
+mat3 tourY(float a){ float c = cos(a), s = sin(a); return mat3(c,0.,-s, 0.,1.,0., s,0.,c); }
+mat3 tourX(float a){ float c = cos(a), s = sin(a); return mat3(1.,0.,0., 0.,c,s, 0.,-s,c); }
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+  uv.x -= uDecalage;                              // l'orbe se pousse à gauche quand le tableau est affiché
+  uv.y -= 0.07;                                   // l'orbe un peu au-dessus du centre, les sous-titres en dessous
+  float t = uTemps, app = uApparition;
+  float R = 0.21 * (0.55 + 0.45 * app) * (1.0 + 0.16 * uNiveau);
+  float d = length(uv);
+  vec3 couleur = vec3(0.0); float alpha = 0.0;
+
+  // Ombre sombre derrière l'orbe : elle ressort même sur un fond d'écran clair (plus de contraste)
+  alpha = smoothstep(R * 2.3, R * 0.9, d) * 0.6 * app;
+
+  // Halo lumineux autour de la sphère
+  float halo = exp(-max(d - R, 0.0) * 7.0) * (0.6 + 0.6 * uNiveau) * app;
+  couleur += uCouleurA * halo * 1.3; alpha = min(1.0, alpha + halo * 0.7);
+
+  // La sphère : plasma en 3D qui tourne, bord lumineux, éclairage
+  if (d < R){
+    vec2 q = uv / R; float z = sqrt(max(0.0, 1.0 - dot(q, q)));
+    vec3 n = vec3(q, z);
+    vec3 p = tourY(t * (0.35 + 1.4 * uTourbillon)) * tourX(0.45 + 0.2 * sin(t * 0.3)) * n;
+    float plasma = fbm(p * 2.6 + vec3(0.0, 0.0, t * 0.45) + fbm(p * 1.4 - t * (0.2 + 0.6 * uTourbillon)) * 1.6);
+    float filaments = smoothstep(0.36, 0.72, plasma);
+    float bord = pow(1.0 - z, 2.4);
+    vec3 c = mix(uCouleurB * 0.35, uCouleurA * 1.25, filaments)
+           + uCouleurA * bord * 2.2
+           + vec3(1.0) * pow(filaments, 4.0) * (0.6 + 0.9 * uNiveau);
+    c *= 0.7 + 0.45 * dot(n, normalize(vec3(-0.4, 0.5, 0.8)));
+    c += vec3(1.0) * pow(max(dot(n, normalize(vec3(-0.35, 0.45, 0.82))), 0.0), 40.0) * 0.5; // reflet brillant
+    // Apparition : la sphère se « forme » à partir de fragments lumineux
+    float forme = smoothstep(1.0 - app - 0.06, 1.0 - app + 0.06, bruit(p * 7.0 + t * 0.7) * 0.9 + app * 0.12);
+    float contour = smoothstep(1.0, 0.95, length(q));
+    float a = contour * forme * (0.93 + 0.07 * filaments);
+    couleur = mix(couleur, c, a); alpha = max(alpha, a);
+  }
+
+  // Trois anneaux inclinés en orbite, avec des points de lumière qui circulent
+  for (int k = 0; k < 3; k++){
+    float fk = float(k);
+    float angle = t * (0.07 + 0.05 * fk) + fk * 2.1;
+    float c = cos(angle), s = sin(angle);
+    vec2 r = mat2(c, -s, s, c) * uv;
+    r.y /= 0.22 + 0.1 * fk;
+    float rayon = R * (1.4 + 0.2 * fk) * (0.6 + 0.4 * app);
+    float ecart = abs(length(r) - rayon);
+    float anneau = exp(-ecart * ecart * 16000.0 / (1.0 + 2.5 * uNiveau));
+    float a2 = atan(r.y, r.x);
+    float points = pow(0.5 + 0.5 * sin(a2 * (9.0 + 3.0 * fk) - t * (1.6 + 0.8 * fk + 3.0 * uTourbillon)), 24.0) * 2.6;
+    float v = anneau * (0.38 + points) * app;
+    if (r.y > 0.0 && d < R) v *= 0.12;            // la partie de l'anneau derrière la sphère est cachée
+    couleur += mix(uCouleurA, vec3(1.0), 0.35) * v; alpha += v * 0.8;
+  }
+
+  alpha = clamp(alpha, 0.0, 1.0);
+  gl_FragColor = vec4(min(couleur, vec3(alpha)), alpha);  // couleurs « prémultipliées » pour la transparence
+}`;
+
+function compiler(type, source){
+  const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  return s;
+}
+const programme = gl.createProgram();
+gl.attachShader(programme, compiler(gl.VERTEX_SHADER, SOMMETS));
+gl.attachShader(programme, compiler(gl.FRAGMENT_SHADER, PIXELS));
+gl.linkProgram(programme); gl.useProgram(programme);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const pos = gl.getAttribLocation(programme, "p");
+gl.enableVertexAttribArray(pos); gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+const u = {};
+for (const nom of ["uRes", "uTemps", "uNiveau", "uApparition", "uTourbillon", "uDecalage", "uCouleurA", "uCouleurB"])
+  u[nom] = gl.getUniformLocation(programme, nom);
+
+// Couleurs de chaque état : [couleur principale, couleur de fond, tourbillon]
+const ETATS = {
+  ecoute:    { a: [0.25, 0.85, 1.00], b: [0.05, 0.25, 0.60], tourbillon: 0.0, nom: "J'écoute" },
+  reflexion: { a: [0.62, 0.45, 1.00], b: [0.15, 0.10, 0.55], tourbillon: 1.0, nom: "Je réfléchis" },
+  parle:     { a: [0.35, 0.92, 1.00], b: [0.05, 0.30, 0.65], tourbillon: 0.25, nom: "" },
+  veille:    { a: [0.25, 0.85, 1.00], b: [0.05, 0.25, 0.60], tourbillon: 0.0, nom: "" },
+};
+// Humeurs : l'orbe change de couleur selon la nouvelle (une bonne note, un bon mois Vinted…)
+const HUMEURS = {
+  joie:   { a: [1.00, 0.78, 0.30], b: [0.50, 0.22, 0.04], tourbillon: 0.45, nom: "" },
+  fierte: { a: [1.00, 0.85, 0.45], b: [0.45, 0.25, 0.08], tourbillon: 0.6, nom: "" },
+  calme:  { a: [0.45, 1.00, 0.80], b: [0.04, 0.35, 0.30], tourbillon: 0.1, nom: "" },
+  soutien:{ a: [1.00, 0.55, 0.70], b: [0.45, 0.10, 0.25], tourbillon: 0.15, nom: "" },
+};
+const actuel = { a: [...ETATS.ecoute.a], b: [...ETATS.ecoute.b], tourbillon: 0, niveau: 0, apparition: 0, decalage: 0 };
+const cible = { etat: "veille", niveau: 0, decalage: 0, humeur: null };
+let enMarche = false, debut = performance.now();
+
+function rapprocher(x, y, vitesse){ return x + (y - x) * vitesse; }
+
+function dessiner(){
+  const echelle = window.devicePixelRatio || 1;
+  const l = Math.floor(toile.clientWidth * echelle), h = Math.floor(toile.clientHeight * echelle);
+  if (toile.width !== l || toile.height !== h){ toile.width = l; toile.height = h; gl.viewport(0, 0, l, h); }
+  const e = (cible.humeur && cible.etat !== "veille" && HUMEURS[cible.humeur]) || ETATS[cible.etat] || ETATS.ecoute;
+  for (let i = 0; i < 3; i++){ actuel.a[i] = rapprocher(actuel.a[i], e.a[i], 0.06); actuel.b[i] = rapprocher(actuel.b[i], e.b[i], 0.06); }
+  actuel.tourbillon = rapprocher(actuel.tourbillon, e.tourbillon, 0.05);
+  actuel.niveau = rapprocher(actuel.niveau, cible.niveau, 0.25);
+  cible.niveau *= 0.92;  // le niveau retombe tout seul s'il n'y a plus de son
+  actuel.decalage = rapprocher(actuel.decalage, cible.decalage, 0.07);
+  actuel.apparition = rapprocher(actuel.apparition, cible.etat === "veille" ? 0 : 1, cible.etat === "veille" ? 0.07 : 0.045);
+
+  if (STYLE_ORBE === "reseau"){
+    if (l) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    dessinerReseau((performance.now() - debut) / 1000);
+    if (cible.etat === "veille" && actuel.apparition < 0.01 && Math.abs(actuel.decalage - cible.decalage) < 0.002){ enMarche = false; dessinerReseau(0); return; }
+    requestAnimationFrame(dessiner); return;
+  }
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(u.uRes, l, h);
+  gl.uniform1f(u.uTemps, (performance.now() - debut) / 1000);
+  gl.uniform1f(u.uNiveau, Math.min(1, actuel.niveau));
+  gl.uniform1f(u.uApparition, actuel.apparition);
+  gl.uniform1f(u.uTourbillon, actuel.tourbillon);
+  gl.uniform1f(u.uDecalage, actuel.decalage);
+  gl.uniform3fv(u.uCouleurA, actuel.a); gl.uniform3fv(u.uCouleurB, actuel.b);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  if (cible.etat === "veille" && actuel.apparition < 0.01 && Math.abs(actuel.decalage - cible.decalage) < 0.002){ enMarche = false; return; } // économise la batterie
+  requestAnimationFrame(dessiner);
+}
+
+function lancer(){ if (!enMarche){ enMarche = true; requestAnimationFrame(dessiner); } }
+
+// ================= L'orbe « réseau » : des centaines de petits nœuds reliés, comme un graphe Obsidian ======
+// Chaque nœud est une idée, chaque lien une connexion. Le réseau respire, tourne, et se déforme avec le son.
+let STYLE_ORBE = "reseau";
+const toileReseau = document.createElement("canvas"); toileReseau.id = "reseau";
+toile.after(toileReseau);
+const RESEAU = (function(){
+  const noeuds = [], liensR = [], N = 460, dore = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++){
+    let x, y, z, surface = i < N * 0.82;
+    if (surface){  // répartis régulièrement sur la sphère (spirale de Fibonacci), un peu bousculés
+      const yy = 1 - (i / (N * 0.82 - 1)) * 2, r = Math.sqrt(1 - yy * yy), a = dore * i;
+      x = Math.cos(a) * r; y = yy; z = Math.sin(a) * r;
+      const j = 0.06; x += (Math.random() - .5) * j; y += (Math.random() - .5) * j; z += (Math.random() - .5) * j;
+    } else {        // quelques nœuds à l'intérieur : le réseau a de la profondeur
+      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), k = .25 + Math.random() * .55;
+      x = Math.cos(a) * r * k; y = u * k; z = Math.sin(a) * r * k;
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    const hub = Math.random() < 0.035;
+    noeuds.push({ x, y, z, base: l, nx: x / l, ny: y / l, nz: z / l, taille: hub ? 2.6 + Math.random() * 1.6 : 0.8 + Math.random() * 1.1,
+                  hub, phase: Math.random() * Math.PI * 2, vitesse: 0.6 + Math.random() * 1.4,
+                  // d'où il arrive quand l'orbe se forme : de loin, en spirale
+                  dx: (Math.random() - .5) * 6, dy: (Math.random() - .5) * 6, dz: (Math.random() - .5) * 6,
+                  px: 0, py: 0, pz: 0, ps: 1 });
+  }
+  const vu = new Set();
+  noeuds.forEach((n, i) => {  // chaque nœud est relié à ses plus proches voisins (les gros nœuds à plus)
+    const voisins = noeuds.map((m, j) => [j, (n.x - m.x) ** 2 + (n.y - m.y) ** 2 + (n.z - m.z) ** 2])
+                          .filter(([j]) => j !== i).sort((a, b) => a[1] - b[1]).slice(0, n.hub ? 9 : 3);
+    for (const [j, d] of voisins){
+      const cle = i < j ? i + "-" + j : j + "-" + i;
+      if (!vu.has(cle) && d < (n.hub ? 0.5 : 0.09)){ vu.add(cle); liensR.push([i, j]); }
+    }
+  });
+  return { noeuds, liens: liensR, influx: [] };
+})();
+// Un « point lumineux » pré-dessiné : beaucoup plus rapide que des ombres à chaque image
+const lueur = (function(){
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d");
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(.18, "rgba(255,255,255,.85)"); g.addColorStop(.45, "rgba(255,255,255,.18)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c;
+})();
+const lueurs = new Map();  // la lueur teintée, par couleur
+function lueurDe(r, g, b){
+  const cle = `${r},${g},${b}`; if (lueurs.has(cle)) return lueurs.get(cle);
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d");
+  x.drawImage(lueur, 0, 0); x.globalCompositeOperation = "source-atop"; x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(0, 0, 64, 64);
+  x.globalCompositeOperation = "lighter"; x.globalAlpha = .55; x.drawImage(lueur, 16, 16, 32, 32);  // cœur blanc
+  if (lueurs.size > 40) lueurs.clear();
+  lueurs.set(cle, c); return c;
+}
+
+function dessinerReseau(t){
+  const ctx = toileReseau.getContext("2d"), dpr = window.devicePixelRatio || 1;
+  const W = Math.floor(toileReseau.clientWidth * dpr), H = Math.floor(toileReseau.clientHeight * dpr);
+  if (toileReseau.width !== W || toileReseau.height !== H){ toileReseau.width = W; toileReseau.height = H; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  const app = actuel.apparition; if (app < 0.005) return;
+  const s = W / 600; ctx.setTransform(s, 0, 0, s, 0, 0);
+  const cx = 300 + actuel.decalage * 600, cy = 298, niv = Math.min(1, actuel.niveau), tb = actuel.tourbillon;
+  const rgb = actuel.a.map(v => Math.round(Math.min(1, v) * 255)), rgbB = actuel.b.map(v => Math.round(Math.min(1, v) * 255));
+  const R = 138 * (0.6 + 0.4 * app) * (1 + 0.1 * niv);
+
+  // Un voile sombre derrière : l'orbe reste lisible même sur un fond d'écran clair
+  let g = ctx.createRadialGradient(cx, cy, R * .3, cx, cy, R * 2.1);
+  g.addColorStop(0, `rgba(2,8,20,${.62 * app})`); g.addColorStop(1, "rgba(2,8,20,0)");
+  ctx.fillStyle = g; ctx.fillRect(cx - R * 2.2, cy - R * 2.2, R * 4.4, R * 4.4);
+  // Le cœur : une lumière douce au centre, qui grossit avec le son
+  g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (0.75 + 0.5 * niv));
+  g.addColorStop(0, `rgba(${rgb},${(0.35 + 0.45 * niv) * app})`); g.addColorStop(.5, `rgba(${rgbB},${0.18 * app})`); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 1.3, 0, Math.PI * 2); ctx.fill();
+
+  // Rotation du réseau (plus vite quand il réfléchit) + une légère inclinaison qui ondule
+  const ay = t * (0.16 + 0.9 * tb), ax = 0.35 + 0.15 * Math.sin(t * 0.27);
+  const cyR = Math.cos(ay), syR = Math.sin(ay), cxR = Math.cos(ax), sxR = Math.sin(ax);
+  const venue = 1 - app, focale = 520;
+  for (const n of RESEAU.noeuds){
+    // Le son pousse chaque nœud vers l'extérieur, chacun à son rythme : la sphère « vibre »
+    const onde = Math.sin(t * n.vitesse * (2 + 3 * niv) + n.phase) * 0.5 + Math.sin(t * 1.7 + n.ny * 6 + n.phase) * 0.5;
+    const pousse = 1 + niv * 0.32 * onde + 0.025 * Math.sin(t * 1.3 + n.phase) + (cible.etat === "ecoute" ? 0.03 * Math.sin(t * 2.4) : 0);
+    let x = n.nx * n.base * pousse, y = n.ny * n.base * pousse, z = n.nz * n.base * pousse;
+    if (venue > 0.001){ const k = venue * venue; x += n.dx * k; y += n.dy * k; z += n.dz * k; }
+    const x1 = x * cyR + z * syR, z1 = -x * syR + z * cyR;
+    const y1 = y * cxR - z1 * sxR, z2 = y * sxR + z1 * cxR;
+    const p = focale / (focale - z2 * R);
+    n.px = cx + x1 * R * p; n.py = cy + y1 * R * p; n.pz = z2; n.ps = p;
+  }
+  // Les liens : plus clairs devant, plus sombres derrière (rangés en 3 profondeurs, tracés d'un coup)
+  ctx.lineWidth = 0.7;
+  for (const [bas, haut, a] of [[-2, -0.33, .1], [-0.33, 0.33, .2], [0.33, 2, .34]]){
+    ctx.strokeStyle = `rgba(${rgb},${(a + niv * .2) * app})`; ctx.beginPath();
+    for (const [i, j] of RESEAU.liens){
+      const A = RESEAU.noeuds[i], B = RESEAU.noeuds[j], z = (A.pz + B.pz) / 2;
+      if (z < bas || z >= haut) continue;
+      ctx.moveTo(A.px, A.py); ctx.lineTo(B.px, B.py);
+    }
+    ctx.stroke();
+  }
+  // Les nœuds : des points de lumière, les gros nœuds brillent plus
+  const tache = lueurDe(...rgb);
+  for (const n of RESEAU.noeuds){
+    const prof = (n.pz + 1.2) / 2.2, taille = n.taille * n.ps * (1 + niv * 0.6) * (n.hub ? 1 + 0.25 * Math.sin(t * 3 + n.phase) : 1);
+    ctx.globalAlpha = Math.min(1, (0.25 + 0.75 * prof) * app);
+    const d = taille * 5.5; ctx.drawImage(tache, n.px - d / 2, n.py - d / 2, d, d);
+  }
+  // Des influx lumineux qui courent le long des liens (beaucoup plus quand il réfléchit ou parle)
+  const voulu = Math.round(10 + 40 * tb + 30 * niv);
+  while (RESEAU.influx.length < voulu) RESEAU.influx.push({ lien: Math.random() * RESEAU.liens.length | 0, k: 0, v: .015 + Math.random() * .03 });
+  if (RESEAU.influx.length > voulu + 5) RESEAU.influx.length = voulu;
+  const blanc = lueurDe(230, 250, 255);
+  for (const f of RESEAU.influx){
+    f.k += f.v * (1 + 2 * tb + 2 * niv);
+    if (f.k >= 1){  // arrivé au bout : il repart vers un voisin, comme une pensée qui voyage
+      const fin = RESEAU.liens[f.lien][1], suite = RESEAU.liens.filter(l => l[0] === fin);
+      f.lien = suite.length ? RESEAU.liens.indexOf(suite[Math.random() * suite.length | 0]) : Math.random() * RESEAU.liens.length | 0; f.k = 0;
+    }
+    const [i, j] = RESEAU.liens[f.lien], A = RESEAU.noeuds[i], B = RESEAU.noeuds[j];
+    ctx.globalAlpha = app * (0.55 + 0.45 * (A.pz + 1) / 2);
+    const x = A.px + (B.px - A.px) * f.k, y = A.py + (B.py - A.py) * f.k, d = 9 * A.ps;
+    ctx.drawImage(blanc, x - d / 2, y - d / 2, d, d);
+  }
+  // Une fine orbite autour, qui s'épaissit avec le son
+  ctx.globalAlpha = app * (0.18 + 0.45 * niv); ctx.strokeStyle = `rgb(${rgb})`; ctx.lineWidth = 0.8 + 1.6 * niv;
+  ctx.beginPath(); ctx.ellipse(cx, cy, R * 1.45, R * 1.45 * 0.22, -0.28 + 0.08 * Math.sin(t * 0.2), 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+}
+function choisirStyle(style){
+  STYLE_ORBE = style === "plasma" ? "plasma" : "reseau";
+  toile.style.display = STYLE_ORBE === "plasma" ? "" : "none";
+  toileReseau.style.display = STYLE_ORBE === "reseau" ? "" : "none";
+  lancer();
+}
+choisirStyle("reseau");
+
+// Écrit un texte où les formules sont entre $…$ (ex. « l'aire vaut $\pi r^2$ »). Jamais de HTML venu de Claude.
+function remplir(element, texte){
+  String(texte).split(/\$([^$]+)\$/).forEach((morceau, i) => {
+    if (i % 2 === 0){ element.appendChild(document.createTextNode(morceau)); return; }
+    const span = document.createElement("span");
+    try { katex.render(morceau, span, { throwOnError: false }); } catch (e) { span.textContent = morceau; }
+    element.appendChild(span);
+  });
+}
+
+// --- Petits graphiques en SVG, dessinés ici : Claude ne donne que des nombres ----------------
+const NS = "http://www.w3.org/2000/svg";
+const COULEURS = ["#5fd8ff", "#ffb86b", "#a98bff", "#6fe0a8", "#ff7fae"];
+function svg(nom, attributs, parent){
+  const e = document.createElementNS(NS, nom);
+  for (const [k, v] of Object.entries(attributs || {})) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function texteSvg(parent, x, y, contenu, attributs){
+  const t = svg("text", Object.assign({ x, y, fill: "#a9cbe0", "font-size": 12 }, attributs || {}), parent);
+  t.textContent = contenu; return t;
+}
+function nombre(v){ return typeof v === "number" ? v : parseFloat(String(v).replace(",", ".").replace(/[^\d.\-]/g, "")); }
+function joli(v){ return (Math.round(v * 100) / 100).toString().replace(".", ","); }
+function echelleNice(min, max){
+  if (min === max){ min -= 1; max += 1; }
+  const pas = Math.pow(10, Math.floor(Math.log10((max - min) / 4)));
+  const pasNice = [1, 2, 2.5, 5, 10].map(m => m * pas).find(p => (max - min) / p <= 5) || pas * 10;
+  return { min: Math.floor(min / pasNice) * pasNice, max: Math.ceil(max / pasNice) * pasNice, pas: pasNice };
+}
+function cadre(parent, l, h, ech, unite){
+  const g = { x0: 52, x1: l - 12, y0: h - 28, y1: 14 };
+  for (let v = ech.min; v <= ech.max + 1e-9; v += ech.pas){
+    const y = g.y0 - (v - ech.min) / (ech.max - ech.min) * (g.y0 - g.y1);
+    svg("line", { x1: g.x0, x2: g.x1, y1: y, y2: y, stroke: "rgba(255,255,255,.08)" }, parent);
+    texteSvg(parent, g.x0 - 8, y + 4, joli(v) + (unite || ""), { "text-anchor": "end", "font-size": 11 });
+  }
+  return g;
+}
+function legendeSeries(series){
+  const d = document.createElement("div"); d.className = "legende-series";
+  series.forEach((s, i) => { if (s.nom){ const sp = document.createElement("span"); const c = document.createElement("i");
+    c.style.background = COULEURS[i % COULEURS.length]; sp.append(c, document.createTextNode(s.nom)); d.appendChild(sp); } });
+  return d;
+}
+function lireSeries(b){
+  return (b.series || [{ valeurs: b.valeurs || [] }]).map(s => ({ nom: s.nom, valeurs: (s.valeurs || []).map(nombre) }));
+}
+function ligneReference(racine, g, Y, b){
+  if (b.reference === undefined) return;
+  const y = Y(nombre(b.reference));
+  svg("line", { x1: g.x0, x2: g.x1, y1: y, y2: y, stroke: "#ffb86b", "stroke-dasharray": "5 5", "stroke-width": 1.5 }, racine);
+  if (b.legende_reference) texteSvg(racine, g.x1, y - 6, b.legende_reference, { "text-anchor": "end", fill: "#ffcf9e" });
+}
+
+function dessinerCourbe(b){
+  const series = lireSeries(b);
+  const tous = series.flatMap(s => s.valeurs).filter(v => !isNaN(v));
+  if (b.reference !== undefined) tous.push(nombre(b.reference));
+  if (!tous.length) return null;
+  const etiq = b.etiquettes || [], n = Math.max(...series.map(s => s.valeurs.length));
+  const L = 500, H = 230, ech = echelleNice(Math.min(...tous), Math.max(...tous));
+  const racine = svg("svg", { viewBox: `0 0 ${L} ${H}`, class: "graphique" });
+  const g = cadre(racine, L, H, ech, b.unite);
+  const X = i => g.x0 + 14 + (n <= 1 ? 0 : i / (n - 1) * (g.x1 - g.x0 - 28));
+  const Y = v => g.y0 - (v - ech.min) / (ech.max - ech.min) * (g.y0 - g.y1);
+  etiq.forEach((e, i) => texteSvg(racine, X(i), H - 8, e, { "text-anchor": "middle" }));
+  ligneReference(racine, g, Y, b);
+  series.forEach((s, k) => {
+    const c = COULEURS[k % COULEURS.length];
+    const pts = s.valeurs.map((v, i) => isNaN(v) ? null : [X(i), Y(v)]).filter(Boolean);
+    if (pts.length > 1){
+      const aire = `M${pts[0][0]},${g.y0} ` + pts.map(p => `L${p[0]},${p[1]}`).join(" ") + ` L${pts[pts.length - 1][0]},${g.y0} Z`;
+      const id = "deg" + k + Math.random().toString(36).slice(2, 7);
+      const defs = svg("defs", {}, racine), lg = svg("linearGradient", { id, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+      svg("stop", { offset: "0", "stop-color": c, "stop-opacity": .35 }, lg);
+      svg("stop", { offset: "1", "stop-color": c, "stop-opacity": 0 }, lg);
+      svg("path", { d: aire, fill: `url(#${id})`, class: "apparait" }, racine);
+      svg("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: c, "stroke-width": 2.5,
+                        "stroke-linejoin": "round", pathLength: 1, class: "trace", style: `filter: drop-shadow(0 0 6px ${c})` }, racine);
+    }
+    s.valeurs.forEach((v, i) => {
+      if (isNaN(v)) return;
+      svg("circle", { cx: X(i), cy: Y(v), r: 4, fill: "#0a1a2e", stroke: c, "stroke-width": 2, class: "apparait" }, racine);
+      if (series.length === 1 && n <= 12) texteSvg(racine, X(i), Y(v) - 10, joli(v), { "text-anchor": "middle", fill: "#e8f6ff", "font-size": 11, class: "apparait" });
+      svg("circle", { cx: X(i), cy: Y(v), r: 13, class: "cible",
+                      "data-info": `${etiq[i] !== undefined ? etiq[i] + " · " : ""}${series.length > 1 ? s.nom + " · " : ""}${joli(v)}${b.unite || ""}` }, racine);
+    });
+  });
+  const boite = document.createElement("div");
+  if (series.length > 1) boite.appendChild(legendeSeries(series));
+  boite.appendChild(racine); return boite;
+}
+
+function dessinerBarres(b){
+  const series = lireSeries(b);
+  const tous = series.flatMap(s => s.valeurs).filter(v => !isNaN(v)).concat([0]);
+  if (b.reference !== undefined) tous.push(nombre(b.reference));
+  const etiq = b.etiquettes || [], n = Math.max(...series.map(s => s.valeurs.length));
+  const L = 500, H = 230, ech = echelleNice(Math.min(...tous), Math.max(...tous));
+  const racine = svg("svg", { viewBox: `0 0 ${L} ${H}`, class: "graphique" });
+  const g = cadre(racine, L, H, ech, b.unite);
+  const Y = v => g.y0 - (v - ech.min) / (ech.max - ech.min) * (g.y0 - g.y1);
+  const largeurGroupe = (g.x1 - g.x0) / Math.max(1, n), largeur = Math.min(46, largeurGroupe * 0.7 / series.length);
+  for (let i = 0; i < n; i++){
+    const centre = g.x0 + largeurGroupe * (i + 0.5);
+    series.forEach((s, k) => {
+      const v = s.valeurs[i]; if (isNaN(v)) return;
+      const x = centre - largeur * series.length / 2 + k * largeur, c = COULEURS[k % COULEURS.length];
+      svg("rect", { x: x + 2, y: Math.min(Y(v), Y(0)), width: Math.max(2, largeur - 4), height: Math.abs(Y(0) - Y(v)), rx: 4,
+                    fill: c, "fill-opacity": .85, class: "barre-g", style: `filter: drop-shadow(0 0 5px ${c}); animation-delay: ${(i * 0.09 + 0.25).toFixed(2)}s`,
+                    "data-info": `${etiq[i] !== undefined ? etiq[i] + " · " : ""}${series.length > 1 ? s.nom + " · " : ""}${joli(v)}${b.unite || ""}` }, racine);
+      if (series.length === 1) texteSvg(racine, x + largeur / 2, Y(v) - 6, joli(v), { "text-anchor": "middle", fill: "#e8f6ff", "font-size": 11, class: "apparait" });
+    });
+    if (etiq[i] !== undefined) texteSvg(racine, centre, H - 8, etiq[i], { "text-anchor": "middle" });
+  }
+  ligneReference(racine, g, Y, b);
+  const boite = document.createElement("div");
+  if (series.length > 1) boite.appendChild(legendeSeries(series));
+  boite.appendChild(racine); return boite;
+}
+
+// Calcule une expression mathématique (« x^2 - 5x + 6 ») sans jamais exécuter de code.
+function compilerExpression(texte){
+  const src = String(texte).toLowerCase().replace(/,/g, ".").replace(/×/g, "*").replace(/÷/g, "/")
+    .replace(/²/g, "^2").replace(/³/g, "^3").replace(/\s+/g, "").replace(/^[a-z]\(x\)=/, "");
+  let i = 0;
+  const FONCTIONS = { sqrt: Math.sqrt, racine: Math.sqrt, sin: Math.sin, cos: Math.cos, tan: Math.tan, abs: Math.abs,
+                      exp: Math.exp, ln: Math.log, log: Math.log10 };
+  const voir = () => src[i];
+  function somme(){
+    let a = produit();
+    while (voir() === "+" || voir() === "-"){
+      const o = src[i++], b = produit(), A = a;
+      a = o === "+" ? (x => A(x) + b(x)) : (x => A(x) - b(x));
+    }
+    return a;
+  }
+  function produit(){
+    let a = unaire();
+    while (true){
+      if (voir() === "*" || voir() === "/"){
+        const o = src[i++], b = unaire(), A = a;
+        a = o === "*" ? (x => A(x) * b(x)) : (x => A(x) / b(x));
+      } else if (voir() && /[a-z(0-9.]/.test(voir())){  // multiplication sous-entendue : 5x, 2(x+1)
+        const b = puissance(), A = a; a = x => A(x) * b(x);
+      } else return a;
+    }
+  }
+  function unaire(){
+    if (voir() === "-"){ i++; const a = unaire(); return x => -a(x); }
+    if (voir() === "+"){ i++; return unaire(); }
+    return puissance();
+  }
+  function puissance(){
+    const a = atome();
+    if (voir() === "^"){ i++; const b = unaire(); return x => Math.pow(a(x), b(x)); }
+    return a;
+  }
+  function atome(){
+    if (voir() === "("){ i++; const a = somme(); if (voir() !== ")") throw "parenthèse"; i++; return a; }
+    const n = /^\d+(\.\d+)?/.exec(src.slice(i));
+    if (n){ i += n[0].length; const v = parseFloat(n[0]); return () => v; }
+    const m = /^[a-z]+/.exec(src.slice(i));
+    if (m){
+      for (const nom of Object.keys(FONCTIONS)) if (m[0].startsWith(nom)){ i += nom.length; const f = FONCTIONS[nom]; const a = atome(); return x => f(a(x)); }
+      if (m[0].startsWith("pi")){ i += 2; return () => Math.PI; }
+      if (m[0][0] === "x"){ i += 1; return x => x; }
+      if (m[0][0] === "e"){ i += 1; return () => Math.E; }
+    }
+    throw "symbole inconnu";
+  }
+  const f = somme();
+  if (i < src.length) throw "fin inattendue";
+  return f;
+}
+
+function dessinerFonction(b){
+  let f;
+  try { f = compilerExpression(b.expression); } catch (e) { return null; }
+  const de = nombre(b.de ?? -5), a = nombre(b.a ?? 5), L = 500, H = 280, N = 400;
+  const pts = [];
+  for (let k = 0; k <= N; k++){ const x = de + (a - de) * k / N, y = f(x); pts.push([x, isFinite(y) ? y : NaN]); }
+  const ys = pts.map(p => p[1]).filter(v => !isNaN(v)).sort((p, q) => p - q);
+  if (!ys.length) return null;
+  let ymin = ys[Math.floor(ys.length * .02)], ymax = ys[Math.ceil(ys.length * .98) - 1];
+  if (b.y_de !== undefined) ymin = nombre(b.y_de);
+  if (b.y_a !== undefined) ymax = nombre(b.y_a);
+  ymin = Math.min(ymin, 0); ymax = Math.max(ymax, 0);
+  const marge = (ymax - ymin) * .08 || 1; ymin -= marge; ymax += marge;
+  const X = x => 20 + (x - de) / (a - de) * (L - 40), Y = y => H - 20 - (y - ymin) / (ymax - ymin) * (H - 40);
+  const racine = svg("svg", { viewBox: `0 0 ${L} ${H}`, class: "graphique" });
+  const pasX = echelleNice(de, a).pas;
+  for (let x = Math.ceil(de / pasX) * pasX; x <= a + 1e-9; x += pasX){
+    svg("line", { x1: X(x), x2: X(x), y1: 20, y2: H - 20, stroke: "rgba(255,255,255,.06)" }, racine);
+    if (Math.abs(x) > 1e-9) texteSvg(racine, X(x), Math.min(H - 6, Math.max(14, Y(0) + 15)), joli(x), { "text-anchor": "middle", "font-size": 11 });
+  }
+  const pasY = echelleNice(ymin, ymax).pas;
+  for (let y = Math.ceil(ymin / pasY) * pasY; y <= ymax + 1e-9; y += pasY){
+    svg("line", { x1: 20, x2: L - 20, y1: Y(y), y2: Y(y), stroke: "rgba(255,255,255,.06)" }, racine);
+    if (Math.abs(y) > 1e-9) texteSvg(racine, Math.min(L - 26, Math.max(30, X(0) - 6)), Y(y) + 4, joli(y), { "text-anchor": "end", "font-size": 11 });
+  }
+  if (de <= 0 && a >= 0) svg("line", { x1: X(0), x2: X(0), y1: 14, y2: H - 14, stroke: "rgba(255,255,255,.45)" }, racine);
+  svg("line", { x1: 14, x2: L - 14, y1: Y(0), y2: Y(0), stroke: "rgba(255,255,255,.45)" }, racine);
+  let d = "", leve = true;
+  for (const [x, y] of pts){
+    if (isNaN(y) || y < ymin - (ymax - ymin) || y > ymax + (ymax - ymin)){ leve = true; continue; }
+    d += (leve ? "M" : "L") + X(x).toFixed(1) + "," + Y(y).toFixed(1) + " "; leve = false;
+  }
+  svg("path", { d, fill: "none", stroke: "#5fd8ff", "stroke-width": 2.6, style: "filter: drop-shadow(0 0 6px #5fd8ff)" }, racine);
+  for (const p of (b.points || [])){
+    const px = nombre(p[0]), py = nombre(p[1]);
+    svg("circle", { cx: X(px), cy: Y(py), r: 5.5, fill: "#ffb86b", style: "filter: drop-shadow(0 0 6px #ffb86b)" }, racine);
+    texteSvg(racine, X(px) + 8, Y(py) - 8, p[2] || `(${joli(px)} ; ${joli(py)})`, { fill: "#ffd9b0", "font-size": 12 });
+  }
+  const boite = document.createElement("div");
+  const titre = document.createElement("div"); titre.className = "formule"; titre.style.fontSize = "17px";
+  try { katex.render((b.nom || "f(x)") + " = " + (b.latex || b.expression), titre, { throwOnError: false }); }
+  catch (e) { titre.textContent = b.expression; }
+  boite.append(titre, racine);
+  return boite;
+}
+
+function dessinerJauge(b){
+  const v = nombre(b.valeur), o = nombre(b.objectif), unite = b.unite || "";
+  const d = document.createElement("div"); d.className = "jauge" + (v >= o ? " atteint" : "");
+  const haut = document.createElement("div"); haut.className = "haut";
+  const gauche = document.createElement("span"), fort = document.createElement("b");
+  fort.textContent = joli(v) + (unite ? " " + unite : "");
+  gauche.append(fort, document.createTextNode("  " + (b.legende || "")));
+  const droite = document.createElement("span");
+  droite.textContent = "objectif " + joli(o) + (unite ? " " + unite : "") + " · " + Math.round(v / o * 100) + " %";
+  haut.append(gauche, droite);
+  const barre = document.createElement("div"); barre.className = "barre";
+  const plein = document.createElement("div"); plein.style.width = "0%";
+  barre.appendChild(plein); d.append(haut, barre);
+  setTimeout(() => plein.style.width = Math.max(2, Math.min(100, v / o * 100)) + "%", 80);
+  return d;
+}
+
+const ICONES = [[/orage/, "⛈️"], [/neige/, "🌨️"], [/averse|pluie|bruine/, "🌧️"], [/brouillard/, "🌫️"], [/couvert/, "☁️"],
+                [/nuag|voil/, "⛅"], [/soleil|dégagé|degage|clair/, "☀️"]];
+function dessinerMeteo(jours){
+  const d = document.createElement("div"); d.className = "meteo";
+  for (const j of jours.slice(0, 5)){
+    const c = document.createElement("div"), temps = String(j.temps || "").toLowerCase();
+    const jour = document.createElement("span"); jour.textContent = j.jour || "";
+    const icone = document.createElement("span"); icone.className = "icone";
+    icone.textContent = (ICONES.find(([r]) => r.test(temps)) || [0, "🌡️"])[1];
+    const max = document.createElement("b"); max.textContent = `${j.max ?? ""}°`;
+    const min = document.createElement("span"); min.textContent = `  ${j.min ?? ""}°`;
+    c.append(jour, icone, max, min); d.appendChild(c);
+  }
+  return d;
+}
+
+// --- L'écran entier : l'orbe se place dans l'espace libre, les cartes autour ---------------------
+const orbe = document.getElementById("orbe");
+const zoneEtat = document.getElementById("etat"), zoneTextes = document.getElementById("sous-titres");
+const toi = document.getElementById("toi"), oeil = document.getElementById("oeil");
+// Huit places possibles ; les coins se rangent dans la colonne de leur côté, au-dessus ou en dessous.
+const PLACES = ["droite", "gauche", "bas", "haut", "haut-droite", "haut-gauche", "bas-droite", "bas-gauche"];
+const COLONNE = { "droite": "droite", "haut-droite": "droite", "bas-droite": "droite",
+                  "gauche": "gauche", "haut-gauche": "gauche", "bas-gauche": "gauche", "haut": "haut", "bas": "bas" };
+const zones = {};
+for (const nom of ["droite", "gauche", "bas", "haut"]){
+  const z = document.createElement("div"); z.className = "zone zone-" + nom; z.dataset.nom = nom;
+  document.body.appendChild(z); zones[nom] = z;
+}
+const cartesDe = nom => [...zones[nom].querySelectorAll(":scope > .carte:not(.partante)")];
+
+function zoneOccupee(nom){ return cartesDe(nom).length > 0; }
+
+let BILAN = false, GLISSE = null;
+let PLACE = null;  // où tu as posé l'orbe : [part de la largeur, part de la hauteur], ou null (automatique)
+const placee = () => PLACE && !BILAN && !cible.discret;
+function echelleA(x, y){  // plus elle est près d'un bord, plus elle est petite
+  return Math.max(.36, Math.min(1, Math.min(x, innerWidth - x, y, innerHeight - y) / 320));
+}
+function reserve(nom){
+  // La hauteur prise par l'orbe posée dans la colonne de ces cartes : [en haut, en bas]
+  if (!placee() || (nom !== "droite" && nom !== "gauche")) return [0, 0];
+  if (nom === "droite" ? PLACE[0] < .62 : PLACE[0] > .38) return [0, 0];
+  const y = PLACE[1] * innerHeight, h = 250 * echelleA(PLACE[0] * innerWidth, y);
+  return PLACE[1] < .5 ? [Math.min(innerHeight * .6, Math.max(y, 95) + h), 0]
+                       : [0, Math.min(innerHeight * .6, innerHeight - Math.min(y, innerHeight - 95) + h)];
+}
+function placerOrbe(){
+  document.body.classList.toggle("orbe-posee", !!placee());
+  for (const nom of ["droite", "gauche"]){
+    const [h, b] = reserve(nom);
+    zones[nom].style.top = h || b ? `${((h + innerHeight - b) / 2).toFixed(0)}px` : "";
+  }
+  // L'orbe va au milieu de la place qui reste libre, et rapetisse s'il y a peu de place.
+  const W = innerWidth, H = innerHeight, marge = 18;
+  const largeur = nom => Math.max(0, ...cartesDe(nom).map(c => c.offsetWidth));
+  const hauteur = nom => cartesDe(nom).reduce((s, c) => s + c.offsetHeight + 14, 0);
+  let gauche = 0, droite = W, haut = 0, bas = H;
+  if (zoneOccupee("droite")) droite = W - largeur("droite") - 24 - marge;
+  if (zoneOccupee("gauche")) gauche = largeur("gauche") + 24 + marge;
+  if (zoneOccupee("haut")) haut = hauteur("haut") + 16 + marge;
+  if (zoneOccupee("bas")) bas = H - hauteur("bas") - 24 - marge;
+  let echelle = Math.max(0.45, Math.min(1, (droite - gauche) / 600, (bas - haut) / 680));
+  let x = (gauche + droite) / 2, y = (haut + bas) / 2;
+  if (cible.discret){ echelle = 0.3; x = W - 100; y = H - 110; }  // il regarde ou pilote : petite, dans un coin
+  else if (placee()){
+    x = PLACE[0] * W; y = PLACE[1] * H; echelle = Math.min(echelleA(x, y), GLISSE ? 1 : Math.max(echelle, .36));
+    const bord = 215 * echelle + 10;  // toujours entière à l'écran
+    x = Math.max(bord, Math.min(W - bord, x)); y = Math.max(bord, Math.min(H - bord, y));
+  }
+  orbe.style.transform = `translate(${(x - 300).toFixed(0)}px, ${(y - 340).toFixed(0)}px) scale(${echelle.toFixed(3)})`;
+  lancer();
+}
+
+function reajuster(nom){
+  // Les cartes d'une colonne se partagent la hauteur de l'écran.
+  const cartes = cartesDe(nom), total = (nom === "haut" || nom === "bas") ? Math.min(300, innerHeight * .34)
+    : innerHeight * (BILAN ? .8 : .94) - reserve(nom)[0] - reserve(nom)[1];
+  const coins = cartes.filter(c => c.classList.contains("coin"));
+  for (const c of cartes){
+    let maximum = c.classList.contains("coin") ? innerHeight * .4
+      : total - coins.reduce((s, k) => s + Math.min(k.offsetHeight, innerHeight * .4) + 14, 0);
+    maximum = Math.max(160, maximum);
+    c.style.maxHeight = maximum + "px";
+    ajuster(c, c.firstChild, maximum);
+  }
+}
+
+function ajuster(carte, contenu, maximum){
+  // Trop haute ? On rapetisse tout d'un bloc (comme une photo), centré, sans rien couper.
+  contenu.style.transform = ""; carte.style.height = "";
+  const hauteur = contenu.offsetHeight, largeur = contenu.offsetWidth, disponible = maximum - 50;
+  if (hauteur <= disponible) return;
+  const s = Math.max(0.4, disponible / hauteur);
+  contenu.style.transformOrigin = "top left";
+  contenu.style.transform = `translateX(${(largeur * (1 - s) / 2).toFixed(1)}px) scale(${s.toFixed(3)})`;
+  carte.style.height = (hauteur * s + 50) + "px";
+}
+
+function construire(t){
+  const contenu = document.createElement("div");
+  // En-tête façon Jarvis : une étiquette, l'heure, et la croix pour fermer.
+  const tete = document.createElement("div"); tete.className = "en-tete";
+  const gauche = document.createElement("span"); const point = document.createElement("i"); point.className = "point";
+  gauche.append(point, document.createTextNode(t.etiquette || (NIVEAU_JARVIS ? `Jarvis · Niv ${NIVEAU_JARVIS}` : "Jarvis")));
+  const droite = document.createElement("span"); droite.className = "droite";
+  const maintenant = new Date(); droite.textContent = `${maintenant.getHours()}:${String(maintenant.getMinutes()).padStart(2, "0")}`;
+  const croix = document.createElement("span"); croix.className = "fermer"; croix.textContent = "✕";
+  cliquable(croix, el => retirer(el.closest(".carte")));
+  droite.appendChild(croix); tete.append(gauche, droite); contenu.appendChild(tete);
+  if (t.titre){
+    const h = document.createElement("h2");
+    if (t.icone){ const i = document.createElement("span"); i.className = "icone"; i.textContent = String(t.icone).slice(0, 4); h.appendChild(i); }
+    const s = document.createElement("span"); remplir(s, t.titre); h.appendChild(s); contenu.appendChild(h);
+  }
+  let rangee = null;
+  for (const b of (t.blocs || [])){
+    if (b.chiffre !== undefined){
+      if (!rangee){ rangee = document.createElement("div"); rangee.className = "chiffres"; contenu.appendChild(rangee); }
+      const c = document.createElement("div"); c.className = "chiffre" + (b.alerte ? " bas" : "") + (b.bravo ? " bravo" : "");
+      const g = document.createElement("b"); compter(g, b.chiffre);
+      const l = document.createElement("span"); l.textContent = b.legende || "";
+      c.append(g, l); rangee.appendChild(c); continue;
+    }
+    rangee = null;
+    let e = null;
+    if (b.texte !== undefined){ e = document.createElement("p"); remplir(e, b.texte); }
+    else if (b.formule !== undefined){
+      e = document.createElement("div"); e.className = "formule";
+      try { katex.render(String(b.formule), e, { throwOnError: false, displayMode: true }); } catch (x) { e.textContent = b.formule; }
+    } else if (Array.isArray(b.etapes)){
+      e = document.createElement("ol"); e.className = "etapes";
+      for (const s of b.etapes){ const li = document.createElement("li"); remplir(li, s); e.appendChild(li); }
+      if (cible.etat === "parle" || cible.etat === "reflexion"){  // les étapes s'allument au fil de ses phrases
+        e.classList.add("suivi"); e.firstChild && e.firstChild.classList.add("allumee", "active");
+      }
+    } else if (Array.isArray(b.tableau)){
+      e = document.createElement("table");
+      b.tableau.forEach((ligne, i) => {
+        const tr = document.createElement("tr");
+        for (const cellule of (Array.isArray(ligne) ? ligne : [ligne])){
+          const td = document.createElement(i === 0 ? "th" : "td"); remplir(td, cellule); tr.appendChild(td);
+        }
+        e.appendChild(tr);
+      });
+    } else if (b.courbe) e = dessinerCourbe(b.courbe);
+    else if (b.barres) e = dessinerBarres(b.barres);
+    else if (b.fonction) e = dessinerFonction(b.fonction);
+    else if (b.jauge) e = dessinerJauge(b.jauge);
+    else if (Array.isArray(b.meteo)) e = dessinerMeteo(b.meteo);
+    else if (b.qcm) e = dessinerQcm(b.qcm);
+    else if (b.minuteur) e = dessinerMinuteur(b.minuteur);
+    else if (b.resultat) e = dessinerResultat(b.resultat);
+    else if (b.niveau) e = dessinerNiveau(b.niveau);
+    else if (Array.isArray(b.cours)) e = dessinerCours(b.cours, b.aujourdhui);
+    else if (typeof b.copier === "string"){  // un texte prêt à coller (une annonce Vinted…) et son bouton
+      e = document.createElement("div"); e.className = "a-copier";
+      const t = document.createElement("div"); t.className = "texte-copie"; t.textContent = b.copier;
+      const bt = document.createElement("span"); bt.className = "bouton"; bt.textContent = "📋 Copier";
+      cliquable(bt, el => { post({ clic: "copier", texte: b.copier }); el.textContent = "✓ Copié"; });
+      const ligne = document.createElement("div"); ligne.className = "boutons"; ligne.appendChild(bt);
+      e.append(t, ligne);
+    }
+    else if (Array.isArray(b.boutons)){
+      e = document.createElement("div"); e.className = "boutons";
+      for (const nom of b.boutons.slice(0, 4)){
+        const bt = document.createElement("span"); bt.className = "bouton"; remplir(bt, nom);
+        cliquable(bt, el => {
+          const bloc = el.closest(".boutons"); if (bloc.classList.contains("repondu")) return;
+          bloc.classList.add("repondu"); el.classList.add("choisi"); post({ clic: "bouton", texte: String(nom) });
+        });
+        e.appendChild(bt);
+      }
+    }
+    else if (Array.isArray(b.liste)){
+      e = document.createElement("ul"); e.className = "liste";
+      for (const el of b.liste){ const li = document.createElement("li"); const objet = typeof el === "object" && el;
+        remplir(li, objet ? el.texte : el); if (objet && el.fait) li.className = "fait";
+        if (objet && el.rappel && !el.fait) cliquable(li, x => {  // un rappel : un clic le coche (jamais supprimé)
+          if (x.classList.contains("fait")) return;
+          x.classList.add("fait"); x.classList.remove("cliquable", "survol"); post({ clic: "cocher", titre: String(el.texte) });
+        });
+        e.appendChild(li); }
+    } else if (Array.isArray(b.frise)){
+      e = document.createElement("div"); e.className = "frise";
+      for (const el of b.frise){ const d = document.createElement("div"); d.dataset.heure = el.heure || "";
+        for (const cle of ["heure", "titre", "detail"]) if (el[cle]){ const s = document.createElement("div");
+          s.className = cle; remplir(s, el[cle]); d.appendChild(s); }
+        e.appendChild(d); }
+      if (b.aujourdhui) marquerMaintenant(e);
+    } else if (typeof b.svg === "string" && b.svg.trim().startsWith("<svg")){
+      // Le schéma est affiché comme une image : aucun script ne peut s'y exécuter.
+      e = document.createElement("img"); e.className = "schema";
+      e.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(b.svg)));
+    }
+    if (e) contenu.appendChild(e);
+  }
+  return contenu;
+}
+
+const COULEURS_CARTE = { bleu: "95, 216, 255", violet: "181, 140, 255", vert: "79, 227, 161", or: "255, 207, 90",
+                         rose: "255, 126, 182", rouge: "255, 110, 110", orange: "255, 162, 76", cyan: "80, 240, 225" };
+let tourActuel = 0;
+
+function afficherCarte(t){
+  const place = PLACES.includes(t.position) ? t.position : "droite", nom = COLONNE[place];
+  for (const ancienne of cartesDe(nom).filter(c => c.dataset.place === place)) retirer(ancienne);
+  // On range : quand une nouvelle réponse affiche ses cartes, celles des questions d'avant s'en vont
+  // (sauf un minuteur ou une carte épinglée).
+  for (const z of Object.keys(zones))
+    for (const c of cartesDe(z)) if (!c.dataset.garde && +c.dataset.tour < tourActuel) retirer(c);
+  const carte = document.createElement("div"); carte.className = "carte" + (place.includes("-") ? " coin" : "");
+  carte.dataset.place = place; carte.dataset.tour = tourActuel;
+  if (t.bilan){ carte.dataset.bilan = "1"; if (t.etiquette) noterJournal(`${t.etiquette} · en ligne`); }
+  if (t.epingle || (t.blocs || []).some(b => b && b.minuteur)) carte.dataset.garde = "1";
+  const rgb = COULEURS_CARTE[t.couleur] || COULEURS_CARTE.bleu;
+  carte.style.setProperty("--rgb", rgb);
+  carte.appendChild(construire(t));
+  const coins = document.createElement("div"); coins.className = "coins";
+  const scan = document.createElement("div"); scan.className = "scan";
+  carte.append(coins, scan);
+  habiller(carte);
+  zones[nom].appendChild(carte);
+  reajuster(nom);
+  // La carte jaillit de l'orbe puis file à sa place.
+  const o = orbe.getBoundingClientRect(), r = carte.getBoundingClientRect();
+  carte.style.transition = "none";
+  carte.style.transform = `translate(${(o.left + o.width / 2 - r.left - r.width / 2).toFixed(0)}px, ` +
+                          `${(o.top + o.height / 2 - r.top - r.height / 2).toFixed(0)}px) scale(.12)`;
+  void carte.offsetWidth;
+  carte.style.transition = "";
+  setTimeout(() => { carte.style.transform = ""; carte.classList.add("visible"); }, 30);
+  setTimeout(() => { reajuster(nom); placerOrbe(); }, 60);
+  const resultat = (t.blocs || []).find(b => b && b.resultat);
+  if (t.fete || (resultat && nombre(resultat.resultat.bonnes) / Math.max(1, nombre(resultat.resultat.total)) >= 0.7))
+    setTimeout(() => confettis(carte), 700);
+  placerOrbe();
+}
+
+function retirer(carte){
+  carte.classList.add("partante"); carte.classList.remove("visible");
+  setTimeout(() => { carte.remove(); placerOrbe(); }, 450);
+}
+
+function effacer(place){
+  // place : une des huit places, ou null pour tout effacer.
+  for (const nom of Object.keys(zones))
+    for (const c of cartesDe(nom)) if (!place || c.dataset.place === place) retirer(c);
+  placerOrbe();
+}
+
+// --- Quiz et compte à rebours ------------------------------------------------------------------
+function dessinerQcm(q){
+  const d = document.createElement("div"); d.className = "qcm";
+  if (q.question){ const p = document.createElement("p"); p.className = "question"; remplir(p, q.question); d.appendChild(p); }
+  (q.choix || []).forEach((c, i) => {
+    const ligne = document.createElement("div"); ligne.className = "choix";
+    if (q.bonne !== undefined) ligne.classList.add(i === q.bonne ? "juste" : (i === q.donnee ? "faux" : "neutre"));
+    const lettre = document.createElement("b"); lettre.textContent = "ABCDEF"[i];
+    const texte = document.createElement("span"); remplir(texte, c);
+    ligne.append(lettre, texte); d.appendChild(ligne);
+    if (q.bonne === undefined) cliquable(ligne, el => {  // tu cliques ta réponse : Jarvis l'entend comme si tu l'avais dite
+      if (d.classList.contains("repondu")) return;
+      d.classList.add("repondu"); el.classList.add("choisi");
+      post({ clic: "reponse", texte: `Je réponds ${"ABCDEF"[i]} : ${String(c)}` });
+    });
+  });
+  if (q.score){ const s = document.createElement("div"); s.className = "score"; s.textContent = q.score; d.appendChild(s); }
+  return d;
+}
+
+function dessinerMinuteur(m){
+  const d = document.createElement("div"); d.className = "minuteur";
+  const fin = Date.now() + nombre(m.minutes || 0) * 60000, total = nombre(m.minutes || 1) * 60000;
+  const anneau = svg("svg", { viewBox: "0 0 120 120", class: "anneau" });
+  svg("circle", { cx: 60, cy: 60, r: 52, fill: "none", stroke: "rgba(255,255,255,.08)", "stroke-width": 8 }, anneau);
+  const arc = svg("circle", { cx: 60, cy: 60, r: 52, fill: "none", stroke: "#5fd8ff", "stroke-width": 8, "stroke-linecap": "round",
+                              transform: "rotate(-90 60 60)", "stroke-dasharray": 326.7, style: "filter: drop-shadow(0 0 6px #5fd8ff)" }, anneau);
+  const temps = texteSvg(anneau, 60, 67, "", { "text-anchor": "middle", fill: "#fff", "font-size": 24, "font-weight": 600 });
+  const legende = document.createElement("span"); legende.textContent = m.legende || "Concentration";
+  d.append(anneau, legende);
+  const tic = () => {
+    const reste = Math.max(0, fin - Date.now());
+    const mn = Math.floor(reste / 60000), s = Math.floor(reste % 60000 / 1000);
+    temps.textContent = `${mn}:${String(s).padStart(2, "0")}`;
+    arc.setAttribute("stroke-dashoffset", (326.7 * (1 - reste / total)).toFixed(1));
+    if (reste > 0 && d.isConnected) setTimeout(tic, 1000);
+    else if (reste <= 0) d.classList.add("termine");
+  };
+  setTimeout(tic, 0);
+  return d;
+}
+
+// --- Petits outils ---------------------------------------------------------------------------------
+function post(objet){ try { window.webkit.messageHandlers.jarvis.postMessage(JSON.stringify(objet)); } catch (e) {} }
+
+const ACTIONS_CLIC = new WeakMap();
+function cliquable(el, action){ el.classList.add("cliquable"); ACTIONS_CLIC.set(el, action); return el; }
+
+function compter(el, texte){
+  // « 412 € » défile de 0 à 412 ; les décimales et la virgule sont gardées.
+  const s = String(texte), m = s.match(/-?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?/);
+  el.textContent = s;
+  if (!m) return;
+  const brut = m[0], decimales = (brut.split(/[.,]/)[1] || "").length, virgule = brut.includes(",");
+  const milliers = /\d[ \u00a0\u202f]\d/.test(brut);
+  const fin = parseFloat(brut.replace(/[ \u00a0\u202f]/g, "").replace(",", "."));
+  if (!isFinite(fin) || fin === 0) return;
+  const avant = s.slice(0, m.index), apres = s.slice(m.index + brut.length), debut = performance.now(), duree = 1200;
+  const ecrire = v => {
+    let [entier, dec] = v.toFixed(decimales).split(".");
+    if (milliers) entier = entier.replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f");
+    el.textContent = avant + entier + (dec ? (virgule ? "," : ".") + dec : "") + apres;
+  };
+  const pas = maintenant => {
+    const k = Math.max(0, Math.min(1, (performance.now() - debut) / duree));
+    ecrire(fin * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(pas); else el.textContent = s;
+  };
+  ecrire(0); requestAnimationFrame(pas);
+  setTimeout(() => { el.textContent = s; }, duree + 600);  // au cas où l'animation serait en pause
+}
+
+function dessinerResultat(r){
+  const bonnes = nombre(r.bonnes), total = Math.max(1, nombre(r.total)), k = Math.max(0, Math.min(1, bonnes / total));
+  const d = document.createElement("div"); d.className = "resultat";
+  const couleur = k >= .7 ? "#4fe3a1" : k >= .5 ? "#ffcf5a" : "#ff8a7a";
+  const anneau = svg("svg", { viewBox: "0 0 120 120" });
+  svg("circle", { cx: 60, cy: 60, r: 52, fill: "none", stroke: "rgba(255,255,255,.08)", "stroke-width": 9 }, anneau);
+  const arc = svg("circle", { cx: 60, cy: 60, r: 52, fill: "none", stroke: couleur, "stroke-width": 9, "stroke-linecap": "round",
+                              class: "arc", transform: "rotate(-90 60 60)", "stroke-dasharray": 326.7, "stroke-dashoffset": 326.7,
+                              style: `filter: drop-shadow(0 0 7px ${couleur})` }, anneau);
+  texteSvg(anneau, 60, 68, `${joli(bonnes)}/${joli(total)}`, { "text-anchor": "middle", fill: "#fff", "font-size": 26, "font-weight": 650 });
+  const message = document.createElement("div"); message.className = "message";
+  const fort = document.createElement("b");
+  fort.textContent = r.message || (k === 1 ? "Parfait !" : k >= .7 ? "Très bien joué !" : k >= .5 ? "Pas mal, on continue" : "On va retravailler ça");
+  const legende = document.createElement("span"); legende.textContent = r.legende || "";
+  message.append(fort, legende); d.append(anneau, message);
+  setTimeout(() => arc.setAttribute("stroke-dashoffset", (326.7 * (1 - k)).toFixed(1)), 300);
+  return d;
+}
+
+function dessinerNiveau(n){
+  const d = document.createElement("div");
+  const haut = document.createElement("div"); haut.className = "niveau";
+  const badge = document.createElement("div"); badge.className = "badge";
+  const anneau = svg("svg", { viewBox: "0 0 120 120" });
+  for (let i = 0; i < 24; i++){
+    const a = i / 24 * Math.PI * 2;
+    svg("line", { x1: 60 + Math.cos(a) * 50, y1: 60 + Math.sin(a) * 50, x2: 60 + Math.cos(a) * (i % 2 ? 55 : 58),
+                  y2: 60 + Math.sin(a) * (i % 2 ? 55 : 58), stroke: "#ffd86b", "stroke-width": i % 2 ? 1.5 : 2.5,
+                  "stroke-opacity": i % 2 ? .45 : .9, style: "filter: drop-shadow(0 0 3px #ffb84d)" }, anneau);
+  }
+  svg("circle", { cx: 60, cy: 60, r: 44, fill: "rgba(255,200,80,.08)", stroke: "rgba(255,216,107,.55)", "stroke-width": 1.5 }, anneau);
+  const chiffre = document.createElement("b"); const petit = document.createElement("small"); petit.textContent = "NIVEAU";
+  chiffre.append(petit, document.createTextNode(n.niveau));
+  badge.append(anneau, chiffre);
+  const xp = document.createElement("div"); xp.className = "xp";
+  const ligne = document.createElement("div"); ligne.className = "ligne";
+  const gauche = document.createElement("span"); compter(gauche, `${n.xp} XP`);
+  const droite = document.createElement("span"); droite.textContent = `${n.niveau_suivant} XP`;
+  ligne.append(gauche, droite);
+  const barre = document.createElement("div"); barre.className = "barre-xp"; const plein = document.createElement("div"); barre.appendChild(plein);
+  const suivant = document.createElement("div"); suivant.className = "suivant";
+  suivant.textContent = `Prochain niveau : ${n.titre_suivant} · encore ${Math.max(0, n.niveau_suivant - n.xp)} XP`;
+  xp.append(ligne, barre, suivant); haut.append(badge, xp);
+  const k = (n.xp - n.debut_niveau) / Math.max(1, n.niveau_suivant - n.debut_niveau);
+  setTimeout(() => { plein.style.width = Math.max(3, Math.min(100, k * 100)) + "%"; }, 350);
+  const stats = document.createElement("div"); stats.className = "stats";
+  for (const [valeur, legende] of [[n.faits, "choses sur toi"], [n.lecons, "leçons"], [n.routines, "routines"], [n.quiz, "quiz réussis"]]){
+    const c = document.createElement("div"); const v = document.createElement("b"); compter(v, String(valeur || 0));
+    const l = document.createElement("span"); l.textContent = legende; c.append(v, l); stats.appendChild(c);
+  }
+  d.append(haut, stats);
+  return d;
+}
+
+let NIVEAU_JARVIS = 0;
+
+// --- L'écran du récap ----------------------------------------------------------------------------
+const voile = document.createElement("div"); voile.id = "voile"; document.body.insertBefore(voile, document.body.firstChild);
+const boutonFin = document.createElement("div"); boutonFin.id = "bilan-fin"; boutonFin.textContent = "C'est bon ✓";
+document.body.appendChild(boutonFin);
+let finBilan = null;
+cliquable(boutonFin, () => { post({ clic: "bilan_fermer" }); bilan(false); afficherHolo(null); });
+function bilan(actif){
+  clearTimeout(finBilan);
+  if (BILAN === actif) return;
+  BILAN = actif;
+  voile.classList.toggle("actif", actif); boutonFin.classList.toggle("actif", actif);
+  document.body.classList.toggle("bilan", actif);
+  placerOrbe();
+  if (actif) demarrage();
+  if (!actif){ post({ bilan_fini: true }); setTimeout(() => { if (!BILAN){ hud.querySelector(".journal").innerHTML = ""; lignesJournal = 0; } }, 1200); }
+  if (!actif) for (const c of document.querySelectorAll('.carte[data-bilan]:not(.partante)')) retirer(c);
+}
+function dessinerCours(cours, aujourdhui){
+  const d = document.createElement("div"); d.className = "cours-ligne";
+  const maintenant = new Date(), n = maintenant.getHours() * 60 + maintenant.getMinutes();
+  cours.forEach((c, i) => {
+    const chip = document.createElement("div"); chip.className = "cours-chip" + (c.annule ? " annule" : "");
+    chip.style.animationDelay = (0.35 + i * 0.09).toFixed(2) + "s";
+    const debut = minutesDe(c.heure), fin = minutesDe(c.fin);
+    if (aujourdhui && debut !== null && fin !== null) chip.classList.add(n >= fin ? "passe" : n >= debut ? "maintenant" : "a-venir");
+    const h = document.createElement("div"); h.className = "h"; h.textContent = c.fin ? `${c.heure} – ${c.fin}` : (c.heure || "");
+    const b = document.createElement("b"); b.textContent = c.matiere || "";
+    const sp = document.createElement("span"); sp.textContent = c.annule ? "annulé" : (c.salle ? `salle ${c.salle}` : "");
+    chip.append(h, b, sp); d.appendChild(chip);
+  });
+  return d;
+}
+
+// --- Le HUD du récap -------------------------------------------------------------------------------
+const hud = document.createElement("div"); hud.id = "hud";
+hud.innerHTML = `<i class="coin-ecran c1"></i><i class="coin-ecran c2"></i><i class="coin-ecran c3"></i><i class="coin-ecran c4"></i>
+  <i class="regle g"></i><i class="regle d"></i>
+  <div class="marque"><b>J·A·R·V·I·S</b><div class="journal"></div></div>
+  <div class="etat-systeme"></div><div class="bandeau"><div></div></div>`;
+document.body.insertBefore(hud, voile.nextSibling);
+const anneaux = svg("svg", { id: "anneaux", viewBox: "0 0 600 680" });
+(function(){
+  const g1 = svg("g", { class: "a1" }, anneaux), g2 = svg("g", { class: "a2" }, anneaux), g3 = svg("g", { class: "a3" }, anneaux);
+  const cercle = (g, r, attrs) => svg("circle", Object.assign({ cx: 300, cy: 298, r, fill: "none" }, attrs), g);
+  cercle(g1, 178, { stroke: "rgba(127,227,255,.55)", "stroke-width": 1.5, "stroke-dasharray": "60 18 6 18" });
+  cercle(g2, 204, { stroke: "rgba(95,216,255,.35)", "stroke-width": 6, "stroke-dasharray": "2 9" });
+  cercle(g3, 232, { stroke: "rgba(127,227,255,.4)", "stroke-width": 1, "stroke-dasharray": "180 40 20 40" });
+  for (let i = 0; i < 72; i++){
+    const a = i / 72 * Math.PI * 2, r1 = 246, r2 = i % 6 ? 252 : 260;
+    svg("line", { x1: 300 + Math.cos(a) * r1, y1: 298 + Math.sin(a) * r1, x2: 300 + Math.cos(a) * r2, y2: 298 + Math.sin(a) * r2,
+                  stroke: "rgba(127,227,255,.5)", "stroke-width": i % 6 ? 1 : 2 }, g3);
+  }
+})();
+orbe.insertBefore(anneaux, orbe.firstChild);
+let lignesJournal = 0;
+function noterJournal(texte){
+  const j = hud.querySelector(".journal");
+  const d = document.createElement("div"); d.classList.add("tape"); j.appendChild(d); lignesJournal++;
+  while (j.children.length > 4) j.firstChild.remove();  // les 4 dernières lignes seulement
+  setTimeout(() => d.classList.add("vu"), 60);
+  let n = 0;  // la ligne s'écrit lettre par lettre, comme sur un terminal
+  const ecrire = setInterval(() => { d.textContent = texte.slice(0, ++n); if (n >= texte.length){ clearInterval(ecrire); d.classList.remove("tape"); } }, 22);
+}
+function afficherHud(h){
+  if (h.systeme){
+    const e = hud.querySelector(".etat-systeme"); e.innerHTML = "";
+    const ajout = (html, ok = true) => { const sp = document.createElement("span"); if (!ok) sp.className = "non"; sp.innerHTML = html; e.appendChild(sp); };
+    ajout(`<i></i>${h.systeme.internet ? "En ligne" : "Hors ligne"}`, h.systeme.internet);
+    if (h.systeme.batterie !== undefined){
+      const p = Math.max(0, Math.min(100, +h.systeme.batterie));
+      ajout(`<span class="pile"><em style="width:${(p * .22).toFixed(1)}px;${p < 20 ? "background:#ff8a7a" : ""}"></em></span>${p} %${h.systeme.charge ? " ⚡" : ""}`);
+    }
+    ajout(`<i></i>Micro actif`);
+  }
+  if (Array.isArray(h.journal)) h.journal.forEach(noterJournal);
+  if (Array.isArray(h.defilant) && h.defilant.length){
+    const b = hud.querySelector(".bandeau div"); b.innerHTML = "";
+    for (const t of h.defilant){ const sp = document.createElement("span"); sp.textContent = t; b.appendChild(sp); }
+  }
+}
+
+// --- Hologrammes du récap ---------------------------------------------------------------------------
+const holo = document.createElement("div"); holo.id = "holo";
+holo.innerHTML = `<div class="holo-el holo-heure"></div><div class="holo-el holo-date"></div>
+  <div class="holo-el holo-gauche"><div><small>Tu es à</small><b class="ville"></b></div><i class="trait"></i></div>
+  <div class="holo-el holo-droite"><i class="trait"></i><div class="meteo-holo"><div class="meteo-icone"></div>
+    <div><div class="temp"></div><small class="temps"></small></div></div></div>
+  <div class="holo-el holo-bas"><span class="pastille"><small>À suivre</small><span class="suite"></span></span></div>`;
+orbe.insertBefore(holo, orbe.firstChild.nextSibling);
+let horloge = null, finHolo = null;
+const $h = s => holo.querySelector(s);
+function allumerHolo(cle){ $h(".holo-" + cle).classList.add("allume"); }
+function tic(){
+  const d = new Date();
+  $h(".holo-heure").innerHTML = `${String(d.getHours()).padStart(2, "0")}<span class="dp">:</span>${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function afficherHolo(h){
+  clearTimeout(finHolo);
+  if (!h){ holo.querySelectorAll(".allume").forEach(e => e.classList.remove("allume")); holo.classList.remove("actif");
+           clearInterval(horloge); horloge = null; zoneEtat.style.visibility = ""; return; }
+  holo.classList.add("actif"); zoneEtat.style.visibility = "hidden";
+  if (h.heure){ tic(); if (!horloge) horloge = setInterval(tic, 1000); allumerHolo("heure"); }
+  if (h.date){ $h(".holo-date").innerHTML = ""; const s = document.createElement("span"); s.textContent = h.date;
+    $h(".holo-date").appendChild(s); setTimeout(() => allumerHolo("date"), 350); }
+  if (h.ville){ $h(".ville").textContent = h.ville; allumerHolo("gauche"); }
+  if (h.temperature !== undefined){
+    $h(".temp").textContent = `${h.temperature}°`;
+    $h(".temps").textContent = (h.temps || "") + (h.max !== undefined ? ` · max ${h.max}°` : "");
+    const icone = $h(".meteo-icone"), temps = String(h.temps || "").toLowerCase();
+    icone.className = "meteo-icone"; icone.textContent = (ICONES.find(([m]) => m.test(temps)) || [0, "🌡️"])[1];
+    if (/soleil|dégagé|degage|clair/.test(temps)) icone.classList.add("soleil");
+    if (/pluie|averse|bruine|orage/.test(temps))
+      for (let i = 0; i < 4; i++){ const g = document.createElement("i"); g.className = "goutte";
+        g.style.left = (10 + i * 9) + "px"; g.style.animationDelay = (i * .22) + "s"; icone.appendChild(g); }
+    setTimeout(() => allumerHolo("droite"), 300);
+  }
+  if (h.suite){ $h(".suite").textContent = h.suite; allumerHolo("bas"); }
+}
+
+function minutesDe(h){ const m = String(h).match(/(\d{1,2})\s*(?:h|:)\s*(\d{2})?/i); return m ? +m[1] * 60 + +(m[2] || 0) : null; }
+function marquerMaintenant(frise){
+  const items = [...frise.children], d = new Date(), n = d.getHours() * 60 + d.getMinutes();
+  const debuts = items.map(x => minutesDe(x.dataset.heure));
+  items.forEach((x, i) => {
+    if (debuts[i] === null || n < debuts[i]) return;
+    const suivant = debuts.slice(i + 1).find(v => v !== null);
+    x.classList.add((suivant === undefined ? n < debuts[i] + 60 : n < suivant) ? "maintenant" : "passe");
+  });
+}
+
+function avancerEtapes(){
+  for (const ol of document.querySelectorAll("ol.etapes.suivi")){
+    ol.querySelectorAll("li.active").forEach(x => x.classList.remove("active"));
+    const li = ol.querySelector("li:not(.allumee)");
+    if (li) li.classList.add("allumee", "active"); else ol.classList.remove("suivi");
+  }
+}
+function toutAllumer(){
+  for (const ol of document.querySelectorAll("ol.etapes.suivi")){
+    ol.querySelectorAll("li").forEach(li => li.classList.add("allumee"));
+    ol.querySelectorAll("li.active").forEach(x => x.classList.remove("active"));
+    ol.classList.remove("suivi");
+  }
+}
+
+function confettis(depuis){
+  const r = depuis.getBoundingClientRect(), toile2 = document.createElement("canvas");
+  toile2.className = "confettis"; toile2.width = innerWidth; toile2.height = innerHeight; document.body.appendChild(toile2);
+  const ctx = toile2.getContext("2d"), couleurs = ["#5fd8ff", "#ffd86b", "#4fe3a1", "#ff7eb6", "#b58cff", "#ffffff"];
+  const morceaux = Array.from({ length: 150 }, () => ({ x: r.left + r.width / 2 + (Math.random() - .5) * r.width * .6,
+    y: r.top + r.height * .3, vx: (Math.random() - .5) * 15, vy: -Math.random() * 15 - 5, t: Math.random() * 7 + 5,
+    a: Math.random() * 6, va: (Math.random() - .5) * .45, c: couleurs[Math.random() * couleurs.length | 0] }));
+  const debut = performance.now();
+  const pas = maintenant => {
+    const k = (maintenant - debut) / 1000; ctx.clearRect(0, 0, toile2.width, toile2.height);
+    for (const q of morceaux){
+      q.vy += .42; q.vx *= .985; q.x += q.vx; q.y += q.vy; q.a += q.va;
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - k / 2.8); ctx.translate(q.x, q.y); ctx.rotate(q.a);
+      ctx.fillStyle = q.c; ctx.fillRect(-q.t / 2, -q.t / 4, q.t, q.t / 2); ctx.restore();
+    }
+    if (k < 2.8) requestAnimationFrame(pas); else toile2.remove();
+  };
+  requestAnimationFrame(pas);
+  setTimeout(() => toile2.remove(), 4000);
+}
+
+// Où sont les cartes et l'orbe : interface.py ne laisse passer les clics que là.
+let derniersZones = "";
+function signalerZones(){
+  const z = [];
+  for (const c of document.querySelectorAll(".carte.visible:not(.partante)")){
+    const r = c.getBoundingClientRect(); z.push([r.left, r.top, r.width, r.height].map(Math.round));
+  }
+  if (BILAN){ const r = boutonFin.getBoundingClientRect(); z.push([r.left, r.top, r.width, r.height].map(Math.round)); }
+  if (cible.etat !== "veille"){
+    const r = orbe.getBoundingClientRect(), rayon = 150 * r.width / 600, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    z.push([cx - rayon, cy - rayon, 2 * rayon, 2 * rayon].map(Math.round));
+  }
+  const cartes = document.querySelectorAll(".carte:not(.partante)").length;
+  const interactives = document.querySelectorAll(".carte:not(.partante) .qcm:not(.repondu) .choix.cliquable, .carte:not(.partante) .boutons:not(.repondu)").length;
+  const texte = JSON.stringify({ zones: z, cartes, interactives });
+  if (texte !== derniersZones){ derniersZones = texte; post(JSON.parse(texte)); }
+}
+setInterval(signalerZones, 300);
+
+// La souris, envoyée par interface.py quand elle est sur une carte.
+let survole = null, allume = null;
+const bulle = document.createElement("div"); bulle.className = "bulle"; document.body.appendChild(bulle);
+function souris(pos){
+  const el = pos ? document.elementFromPoint(pos[0], pos[1]) : null;
+  const c = el && (el.closest(".cliquable") || el.closest("#orbe"));
+  if (c !== survole){ survole && survole.classList.remove("survol"); c && c.classList.add("survol"); survole = c; }
+  const info = el && el.closest("[data-info]");
+  if (info !== allume){ allume && allume.classList.remove("allume"); info && info.classList.add("allume"); allume = info; }
+  if (info){
+    bulle.textContent = info.getAttribute("data-info");
+    bulle.style.left = pos[0] + "px"; bulle.style.top = pos[1] + "px"; bulle.classList.add("visible");
+  } else bulle.classList.remove("visible");
+}
+function cliquer(pos){
+  const el = document.elementFromPoint(pos[0], pos[1]); if (!el) return;
+  const c = el.closest(".cliquable");
+  if (c && ACTIONS_CLIC.has(c)){
+    c.classList.add("presse"); setTimeout(() => c.classList.remove("presse"), 170);
+    ACTIONS_CLIC.get(c)(c); return;
+  }
+  if (el.closest("#orbe")){  // un clic sur l'orbe : il t'écoute (ou se tait s'il parlait)
+    post({ clic: "orbe" }); cible.niveau = 1; lancer();
+  }
+}
+
+// ================= Style « tech » ===================================================================
+const HEX = () => (Math.random() * 65536 | 0).toString(16).toUpperCase().padStart(4, "0");
+
+// Un panneau : cadre qui se dessine, trame hexagonale, reflet, rail gradué, télémétrie, titre « décrypté ».
+function habiller(carte){
+  const trame = document.createElement("div"); trame.className = "trame";
+  const reflet = document.createElement("div"); reflet.className = "reflet";
+  const rail = document.createElement("div"); rail.className = "rail";
+  const tele = document.createElement("div"); tele.className = "telemetrie";
+  tele.innerHTML = `Sync ${90 + (Math.random() * 10 | 0)} %<i></i><i></i><i></i>`;
+  const cadre = svg("svg", { class: "cadre" });
+  carte.prepend(trame); carte.append(reflet, rail, tele, cadre);
+  const droite = carte.querySelector(".en-tete .droite");
+  if (droite){
+    const act = document.createElement("span"); act.className = "activite"; act.innerHTML = "<i></i><i></i><i></i><i></i><i></i>";
+    droite.prepend(act);
+  }
+  const gauche = carte.querySelector(".en-tete > span:first-child");
+  if (gauche){ const c = document.createElement("span"); c.className = "code"; c.textContent = `${HEX()}·${HEX().slice(0, 2)}`; gauche.appendChild(c); }
+  const titre = carte.querySelector("h2 > span:last-child");
+  if (titre && titre.childNodes.length === 1 && titre.firstChild.nodeType === 3) decrypter(titre);
+  requestAnimationFrame(() => dessinerCadre(carte));
+}
+
+function dessinerCadre(carte){
+  const s = carte.querySelector(".cadre"); if (!s) return;
+  const w = carte.offsetWidth, h = carte.offsetHeight, c = 24, m = .75;
+  if (s.dataset.taille === `${w}x${h}`) return;
+  const deja = !!s.dataset.taille;
+  s.dataset.taille = `${w}x${h}`; s.setAttribute("viewBox", `0 0 ${w} ${h}`); s.innerHTML = "";
+  const tour = `M${c},${m} H${w - m} V${h - c} L${w - c},${h - m} H${m} V${c} Z`;
+  // Les accents : le biais du haut et un bout du bord, le biais du bas et un bout du bord
+  const accents = `M${m},${c + 40} V${c} L${c},${m} H${c + Math.min(140, w * .3)} `
+                + `M${w - m},${h - c - 40} V${h - c} L${w - c},${h - m} H${w - c - Math.min(140, w * .3)}`;
+  const classe = deja ? "" : " dessin";  // le cadre se dessine seulement à l'apparition
+  svg("path", { d: tour, class: "fond-cadre" + classe, pathLength: 1 }, s);
+  svg("path", { d: accents, class: "accent" + classe, pathLength: 1 }, s);
+  for (let i = 0; i < 6; i++)  // petites graduations en bas à gauche
+    svg("path", { d: `M${c + 14 + i * 7},${h - 5} V${h - (i % 3 ? 9 : 13)}`, class: "fond-cadre" }, s);
+}
+setInterval(() => document.querySelectorAll(".carte:not(.partante)").forEach(dessinerCadre), 500);
+
+// Le titre arrive brouillé, puis chaque lettre se « décrypte » de gauche à droite.
+function decrypter(el){
+  const vrai = el.textContent; if (vrai.length > 70) return;
+  const signes = "▓▒░<>/\\#%&*+=ΞΔΣ01", debutD = performance.now(), duree = 380 + vrai.length * 18;
+  const pas = () => {
+    const k = (performance.now() - debutD) / duree, n = Math.floor(k * vrai.length);
+    if (k >= 1){ el.textContent = vrai; return; }
+    el.textContent = vrai.slice(0, n) + [...vrai.slice(n)].map(ch => ch === " " ? " " : signes[Math.random() * signes.length | 0]).join("");
+    requestAnimationFrame(pas);
+  };
+  pas();
+}
+
+// --- Les liaisons lumineuses : de l'orbe jusqu'à chaque panneau ---------------------------------------
+const liens = svg("svg", { id: "liens" });
+document.body.insertBefore(liens, zones.droite);
+const LIENS = new Map();
+function centreOrbe(){
+  const r = orbe.getBoundingClientRect(), e = r.width / 600;
+  return { x: r.left + r.width / 2 + actuel.decalage * 600 * e, y: r.top + r.height / 2 - 42 * e, e };
+}
+function majLiens(){
+  const cartes = [...document.querySelectorAll(".carte.visible:not(.partante)")];
+  liens.style.opacity = (cible.discret || cible.etat === "veille" && !BILAN) ? 0 : 1;
+  for (const [carte, l] of LIENS) if (!cartes.includes(carte)){ l.g.remove(); LIENS.delete(carte); }
+  if (!cartes.length) return;
+  const o = centreOrbe();
+  for (const carte of cartes){
+    let l = LIENS.get(carte);
+    if (!l){
+      const g = svg("g", { class: "lien" }, liens);
+      l = { g, base: svg("path", { class: "base" }, g), flux: svg("path", { class: "flux" }, g),
+            debut: svg("circle", { r: 3, fill: "none", "stroke-width": 1.5 }, g), fin: svg("circle", { r: 3.5 }, g) };
+      const couleur = `rgb(${getComputedStyle(carte).getPropertyValue("--rgb")})`;
+      g.style.color = couleur;
+      l.base.setAttribute("stroke", couleur); l.flux.setAttribute("stroke", couleur);
+      l.debut.setAttribute("stroke", couleur); l.fin.setAttribute("fill", couleur);
+      LIENS.set(carte, l); requestAnimationFrame(() => g.classList.add("on"));
+    }
+    const r = carte.getBoundingClientRect(), haute = carte.closest(".zone-haut, .zone-bas");
+    let ex, ey;
+    if (haute){ ex = Math.max(r.left + 40, Math.min(r.right - 40, o.x)); ey = r.top > o.y ? r.top : r.bottom; }
+    else { ex = r.left > o.x ? r.left + 2 : r.right - 2; ey = Math.max(r.top + 40, Math.min(r.bottom - 40, o.y)); }
+    const dx = ex - o.x, dy = ey - o.y, d = Math.hypot(dx, dy) || 1, rayon = 205 * o.e;
+    if (d < rayon + 18){ l.g.style.display = "none"; continue; }
+    l.g.style.display = "";
+    const sx = o.x + dx / d * rayon, sy = o.y + dy / d * rayon;
+    let chemin;
+    if (haute) chemin = `M${sx},${sy} V${(sy + ey) / 2} H${ex} V${ey}`;
+    else { const coude = ex - Math.sign(dx) * Math.min(46, Math.abs(ex - sx) / 2); chemin = `M${sx},${sy} H${coude} L${coude},${ey} H${ex}`; }
+    if (l.chemin !== chemin){
+      l.chemin = chemin; l.base.setAttribute("d", chemin); l.flux.setAttribute("d", chemin);
+      l.debut.setAttribute("cx", sx); l.debut.setAttribute("cy", sy); l.fin.setAttribute("cx", ex); l.fin.setAttribute("cy", ey);
+    }
+  }
+}
+setInterval(majLiens, 90);
+
+// --- L'orbe éveillée : un arc qui suit le son, et des repères de visée --------------------------------
+const arcNiveau = (function(){
+  const g = svg("g", { class: "a4" }, anneaux);
+  for (let i = 0; i < 4; i++){  // repères de visée aux quatre points cardinaux
+    const a = i * Math.PI / 2, x = 300 + Math.cos(a) * 272, y = 298 + Math.sin(a) * 272;
+    svg("path", { d: `M${x},${y} l${Math.cos(a + 2.6) * 10},${Math.sin(a + 2.6) * 10} M${x},${y} l${Math.cos(a - 2.6) * 10},${Math.sin(a - 2.6) * 10}`,
+                  stroke: "rgba(160,235,255,.8)", "stroke-width": 1.5, fill: "none", class: "visee" }, anneaux);
+  }
+  const arc = svg("circle", { cx: 300, cy: 298, r: 192, fill: "none", stroke: "rgba(160,240,255,.9)", "stroke-width": 3,
+                              "stroke-linecap": "round", class: "niveau-arc", "stroke-dasharray": "0 1206" }, g);
+  const arc2 = svg("circle", { cx: 300, cy: 298, r: 192, fill: "none", stroke: "rgba(160,240,255,.9)", "stroke-width": 3,
+                               "stroke-linecap": "round", class: "niveau-arc", "stroke-dasharray": "0 1206",
+                               transform: "rotate(180 300 298)" }, g);
+  return [arc, arc2];
+})();
+setInterval(() => {
+  if (cible.etat === "veille") return;
+  const L = (30 + Math.min(1, actuel.niveau) * 330).toFixed(0);
+  for (const a of arcNiveau) a.setAttribute("stroke-dasharray", `${L} ${1206 - L}`);
+}, 60);
+
+// --- Le récap : démarrage, oscilloscope, lecture de données -------------------------------------------
+const ligneBoot = document.createElement("div"); ligneBoot.id = "boot"; document.body.appendChild(ligneBoot);
+function demarrage(){ ligneBoot.classList.remove("go"); void ligneBoot.offsetWidth; ligneBoot.classList.add("go"); }
+const ondes = ["g", "d"].map(cote => {
+  const c = document.createElement("canvas"); c.className = "onde " + cote; c.width = 440; c.height = 60; hud.appendChild(c); return c;
+});
+const lecture = document.createElement("div"); lecture.className = "lecture"; hud.querySelector(".marque").insertBefore(lecture, hud.querySelector(".journal"));
+let phaseOnde = 0;
+setInterval(() => {
+  if (!BILAN) return;
+  phaseOnde += .22;
+  const n = Math.min(1, actuel.niveau);
+  for (const c of ondes){
+    const ctx = c.getContext("2d"); ctx.clearRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = "rgba(127,227,255,.85)"; ctx.lineWidth = 2; ctx.shadowColor = "#5fd8ff"; ctx.shadowBlur = 8;
+    ctx.beginPath();
+    for (let x = 0; x <= c.width; x += 4){
+      const amorti = Math.sin(Math.PI * x / c.width);
+      const y = 30 + amorti * (3 + n * 22) * Math.sin(x * .045 + phaseOnde) * Math.sin(x * .013 - phaseOnde * .6);
+      x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  }
+}, 50);
+setInterval(() => { if (BILAN) lecture.textContent = `Noyau ${HEX()} · Flux ${HEX()} · ${(40 + Math.random() * 20).toFixed(1)} Tb/s`; }, 450);
+
+// ================= Déplacer l'orbe à la souris ==========================================================
+// Attrape l'orbe et glisse-la où tu veux : elle rapetisse près des bords. La ramener au centre annule tout.
+function appui(pos){
+  const el = document.elementFromPoint(pos[0], pos[1]);
+  const r = orbe.getBoundingClientRect(), centre = [r.left + r.width / 2, r.top + r.height / 2];
+  GLISSE = { depart: pos, ecart: [centre[0] - pos[0], centre[1] - pos[1]], bouge: false,
+             orbe: !!(el && el.closest("#orbe") && !el.closest(".cliquable")) && !BILAN };
+}
+function glisser(pos){
+  if (!GLISSE || !GLISSE.orbe) return;
+  if (!GLISSE.bouge && Math.hypot(pos[0] - GLISSE.depart[0], pos[1] - GLISSE.depart[1]) < 8) return;
+  GLISSE.bouge = true; orbe.classList.add("glisse");
+  PLACE = [(pos[0] + GLISSE.ecart[0]) / innerWidth, (pos[1] + GLISSE.ecart[1]) / innerHeight].map(v => Math.max(0, Math.min(1, v)));
+  placerOrbe();
+}
+function lacherSouris(pos){
+  const g = GLISSE; GLISSE = null; orbe.classList.remove("glisse");
+  if (!g || !g.bouge){ cliquer(pos); return; }
+  poserOrbe(Math.hypot(PLACE[0] - .5, PLACE[1] - .5) < .09 ? null : PLACE);  // ramenée au centre : place normale
+}
+function poserOrbe(place){
+  PLACE = Array.isArray(place) && place.length === 2 ? place.map(Number) : null;
+  for (const nom of ["droite", "gauche"]) reajuster(nom);
+  placerOrbe();
+  post({ orbe_place: PLACE });
+}
+
+// --- Messages envoyés par Jarvis (interface.py) ----------------------------------------------------
+// {"etat"}, {"niveau"}, {"texte", "qui"}, {"tableau": {… "position"} ou null}, {"effacer": zone}, {"regarde"}, {"humeur"}
+window.jarvis = {
+  recevoir(message){
+    if (message.souris !== undefined) souris(message.souris);
+    if (message.cliquer) cliquer(message.cliquer);
+    if (message.phrase) avancerEtapes();
+    if (message.tour){ tourActuel++; bilan(false); }  // tu poses une question : l'écran du récap s'en va
+    if ("bilan" in message) bilan(!!message.bilan);
+    if (message.hud) afficherHud(message.hud);
+    if (message.bilan_fin){ const s = message.bilan_fin; setTimeout(() => { clearTimeout(finBilan); finBilan = setTimeout(() => bilan(false), s * 1000); }, 0); }
+    if (message.niveau_jarvis) NIVEAU_JARVIS = message.niveau_jarvis;
+    if (message.style_orbe) choisirStyle(message.style_orbe);
+    if (message.appui) appui(message.appui);
+    if (message.glisser) glisser(message.glisser);
+    if (message.lacher) lacherSouris(message.lacher);
+    if ("place_orbe" in message) poserOrbe(message.place_orbe);
+    if ("holo" in message) afficherHolo(message.holo);
+    if (message.holo_fin){ clearTimeout(finHolo); finHolo = setTimeout(() => afficherHolo(null), message.holo_fin * 1000); }
+    if (message.etat === "veille"){ afficherHolo(null); bilan(false); }
+    if (message.etat){
+      if (message.etat === "ecoute" || message.etat === "veille") toutAllumer();
+      if (message.etat === "ecoute" && cible.etat === "veille"){ toi.textContent = ""; toi.classList.add("vide"); }
+      if (message.etat === "ecoute" || message.etat === "veille") cible.humeur = null;
+      cible.etat = message.etat;
+      document.body.classList.toggle("eveille", message.etat !== "veille");
+      zoneEtat.textContent = (ETATS[message.etat] || {}).nom || "";
+      zoneEtat.style.opacity = zoneEtat.textContent ? 1 : 0;
+      zoneTextes.style.opacity = message.etat === "veille" ? 0 : 1;
+      if (message.etat === "veille") oeil.classList.remove("actif");
+      lancer();
+    }
+    if (typeof message.niveau === "number") cible.niveau = Math.max(cible.niveau, message.niveau);
+    if (message.texte !== undefined && message.qui === "toi"){
+      toi.textContent = message.texte; toi.classList.toggle("vide", !message.texte); zoneTextes.style.opacity = 1;
+    }
+    if ("tableau" in message){ if (message.tableau) afficherCarte(message.tableau); else effacer(null); }
+    if (message.effacer) effacer(message.effacer === "tout" ? null : message.effacer);
+    if ("regarde" in message) oeil.classList.toggle("actif", !!message.regarde);
+    if ("discret" in message){ cible.discret = !!message.discret; document.body.classList.toggle("discret", cible.discret); placerOrbe(); }
+    if ("humeur" in message){ cible.humeur = HUMEURS[message.humeur] ? message.humeur : null; lancer(); }
+  }
+};
+addEventListener("resize", placerOrbe);
+placerOrbe();
+</script>
+</body>
+</html>
